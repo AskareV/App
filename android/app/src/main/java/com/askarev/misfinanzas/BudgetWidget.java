@@ -7,13 +7,22 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.ArrayMap;
+import android.util.DisplayMetrics;
 import android.util.Log;
+import android.util.SizeF;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.RemoteViews;
 import androidx.core.content.ContextCompat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -24,6 +33,9 @@ import org.json.JSONObject;
  * Los datos están en la parte web, así que la app le manda un resumen cada vez que cambian
  * (BudgetWidgetPlugin). Cuando el banco avisa de un pago con la app cerrada, se descuenta en
  * el momento; y Android lo vuelve a dibujar cada hora para que «por día» siga al calendario.
+ *
+ * Si el widget queda bajo (o la letra del teléfono es grande) y no entra todo, se usa un
+ * diseño compacto sin la línea de «por día».
  */
 public class BudgetWidget extends AppWidgetProvider {
 
@@ -32,6 +44,8 @@ public class BudgetWidget extends AppWidgetProvider {
     private static final String KEY_SNAPSHOT = "snapshot";
     private static final int REQUEST_OPEN_ADD = 2001;
     private static final int REQUEST_OPEN_REVIEW = 2002;
+    /** Alto que se supone para el diseño completo si no se pudo medir (dp). */
+    private static final float FALLBACK_FULL_HEIGHT_DP = 130;
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -44,6 +58,12 @@ public class BudgetWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         render(context, manager, ids);
+    }
+
+    /** Cambió el tamaño del widget: puede tocar el otro diseño. */
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
+        render(context, manager, new int[] { id });
     }
 
     @Override
@@ -62,6 +82,12 @@ public class BudgetWidget extends AppWidgetProvider {
 
     /** Vuelve a dibujar todos los widgets puestos (si no hay ninguno, no hace nada). */
     static void refreshAll(Context context) {
+        // Se mide el diseño con vistas de verdad: mejor en el hilo principal
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Context app = context.getApplicationContext();
+            new Handler(Looper.getMainLooper()).post(() -> refreshAll(app));
+            return;
+        }
         try {
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
             if (manager == null) return;
@@ -86,15 +112,31 @@ public class BudgetWidget extends AppWidgetProvider {
 
     private static void render(Context context, AppWidgetManager manager, int[] ids) {
         try {
-            manager.updateAppWidget(ids, build(context));
+            WidgetModel model = currentModel(context);
+            RemoteViews full = views(context, model, R.layout.widget_budget, true);
+            RemoteViews compact = views(context, model, R.layout.widget_budget_compact, false);
+            float fullHeight = fullHeightDp(context, model);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Android 12 o más elige solo según el tamaño del widget
+                Map<SizeF, RemoteViews> sizes = new ArrayMap<>();
+                sizes.put(new SizeF(0, 0), compact);
+                sizes.put(new SizeF(0, fullHeight), full);
+                manager.updateAppWidget(ids, new RemoteViews(sizes));
+            } else {
+                for (int id : ids) {
+                    // En vertical, el alto del widget es el máximo que informa la pantalla de inicio
+                    int height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+                    manager.updateAppWidget(id, height > 0 && height < fullHeight ? compact : full);
+                }
+            }
         } catch (RuntimeException e) {
             Log.w(TAG, "No se pudo dibujar el widget", e);
         }
     }
 
-    static RemoteViews build(Context context) {
+    private static WidgetModel currentModel(Context context) {
         Calendar now = Calendar.getInstance();
-        WidgetModel model = WidgetModel.compute(
+        return WidgetModel.compute(
             WidgetModel.Snapshot.parse(prefs(context).getString(KEY_SNAPSHOT, null)),
             unsynced(context, now.getTimeZone()),
             now.get(Calendar.YEAR),
@@ -102,8 +144,35 @@ public class BudgetWidget extends AppWidgetProvider {
             now.get(Calendar.DAY_OF_MONTH),
             now.getActualMaximum(Calendar.DAY_OF_MONTH)
         );
+    }
 
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_budget);
+    /**
+     * Alto (dp) que necesita el diseño completo con la letra y el tamaño de letra de este
+     * teléfono: se dibuja aquí mismo y se mide. Las líneas no se parten, así que el ancho no
+     * cambia el alto.
+     */
+    private static float fullHeightDp(Context context, WidgetModel model) {
+        try {
+            // Sin acciones al tocar: solo hace falta el tamaño
+            View view = views(context, model, R.layout.widget_budget, true, false).apply(context, new FrameLayout(context));
+            DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(Math.round(250 * metrics.density), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            );
+            return view.getMeasuredHeight() / metrics.density;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "No se pudo medir el widget", e);
+            return FALLBACK_FULL_HEIGHT_DP;
+        }
+    }
+
+    private static RemoteViews views(Context context, WidgetModel model, int layout, boolean withFooter) {
+        return views(context, model, layout, withFooter, true);
+    }
+
+    private static RemoteViews views(Context context, WidgetModel model, int layout, boolean withFooter, boolean clickable) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), layout);
         boolean info = model.state == WidgetModel.INFO;
         views.setTextViewText(R.id.widget_title, model.title);
         views.setViewVisibility(R.id.widget_amount, info ? View.GONE : View.VISIBLE);
@@ -119,21 +188,25 @@ public class BudgetWidget extends AppWidgetProvider {
             showBar(views, R.id.widget_bar_warn, model.state == WidgetModel.WARN, model.progress);
             showBar(views, R.id.widget_bar_over, model.state == WidgetModel.OVER, model.progress);
         }
-        views.setTextViewText(R.id.widget_footer, model.footer);
-        views.setViewVisibility(R.id.widget_footer, model.footer.isEmpty() ? View.GONE : View.VISIBLE);
+        if (withFooter) {
+            views.setTextViewText(R.id.widget_footer, model.footer);
+            views.setViewVisibility(R.id.widget_footer, model.footer.isEmpty() ? View.GONE : View.VISIBLE);
+        }
         views.setTextViewText(R.id.widget_badge, "🔔 " + model.pending);
         views.setViewVisibility(R.id.widget_badge, model.pending > 0 ? View.VISIBLE : View.GONE);
         views.setContentDescription(android.R.id.background, model.description());
 
-        // Tocar el widget abre «+ Agregar» en Mis Gastos; tocar la campana, lo que hay por revisar
-        views.setOnClickPendingIntent(
-            android.R.id.background,
-            openApp(context, REQUEST_OPEN_ADD, BudgetWidgetPlugin.ACTION_ADD, BudgetWidgetPlugin.EXTRA_OPEN_ADD)
-        );
-        views.setOnClickPendingIntent(
-            R.id.widget_badge,
-            openApp(context, REQUEST_OPEN_REVIEW, PaymentAlert.ACTION_REVIEW, PaymentAlert.EXTRA_OPEN_REVIEW)
-        );
+        if (clickable) {
+            // Tocar el widget abre «+ Agregar» en Mis Gastos; tocar la campana, lo que hay por revisar
+            views.setOnClickPendingIntent(
+                android.R.id.background,
+                openApp(context, REQUEST_OPEN_ADD, BudgetWidgetPlugin.ACTION_ADD, BudgetWidgetPlugin.EXTRA_OPEN_ADD)
+            );
+            views.setOnClickPendingIntent(
+                R.id.widget_badge,
+                openApp(context, REQUEST_OPEN_REVIEW, PaymentAlert.ACTION_REVIEW, PaymentAlert.EXTRA_OPEN_REVIEW)
+            );
+        }
         return views;
     }
 
