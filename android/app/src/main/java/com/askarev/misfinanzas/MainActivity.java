@@ -23,6 +23,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Los plugins propios se registran antes de que arranque el puente con la parte web
         registerPlugin(PaymentCapturePlugin.class);
+        registerPlugin(BudgetWidgetPlugin.class);
         super.onCreate(savedInstanceState);
         if (bridge != null) bridge.addWebViewListener(new RendererGuard());
     }

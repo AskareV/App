@@ -77,6 +77,8 @@ public class PaymentNotificationListener extends NotificationListenerService {
                 PaymentCapturePlugin.notifyCaptured();
                 // Con la app cerrada, aviso propio para ponerle nombre al pago
                 PaymentAlert.onCaptured(this, label, title, text, sbn.getPostTime());
+                // El widget descuenta el pago aunque la app esté cerrada
+                BudgetWidget.refreshAll(this);
             }
         } catch (RuntimeException e) {
             // Un aviso raro nunca debe tumbar el servicio

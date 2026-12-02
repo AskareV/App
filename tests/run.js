@@ -1220,6 +1220,137 @@ async function main() {
     assert.strictEqual(await page.inputValue('#inp-date'), '2026-11-03');
   });
 
+  await test('para gastar: un ingreso detectado cuenta cuando lo revisas; un pago detectado, enseguida', async (open) => {
+    const { page } = await open({
+      native: { enabled: true, captured: [
+        aviso('n1', 'Pago QR realizado por Bs 50.00 a JUAN PEREZ', '2026-11-10T15:30:00-04:00'),
+        aviso('n2', 'Te abonaron Bs 500.00 de CARLOS MAMANI', '2026-11-10T18:00:00-04:00'),
+      ] },
+      seed: { ...p45, 'ingresos-app-v1': [mk(9, '2026-11-05', 1000, 'Sueldos', 'Sueldo')] },
+    });
+    await waitSynced(page);
+    // 45 % de 1.000 = 450, menos el pago de 50; los 500 que entraron todavía no (pueden ser el
+    // sueldo ya anotado como fijo, o dinero pasado entre tus cuentas)
+    await page.waitForFunction(() => /Te quedan Bs\. 400,00/.test(document.getElementById('add-budget').innerText));
+    assert.match(await cardText(page), /45 % de Bs\. 1\.000,00 Te quedan Bs\. 400,00 Gastaste Bs\. 50,00/);
+    await page.click('#review-bar');
+    await page.locator('#review-list .rv-card', { hasText: 'CARLOS MAMANI' }).locator('.rv-save').click();
+    assert.match(await cardText(page), /45 % de Bs\. 1\.500,00 Te quedan Bs\. 625,00/);
+  });
+
+  console.log('Widget «Para gastar»');
+
+  // Espera a que la app le mande al widget una cuenta que cumpla «check», y la devuelve
+  async function sentToWidget(page, check = () => true) {
+    const deadline = Date.now() + 3000;
+    for (;;) {
+      const calls = await nativeCalls(page, 'BudgetWidget', 'update');
+      const last = calls.length ? calls[calls.length - 1].options.snapshot : null;
+      if (last && check(last)) return last;
+      if (Date.now() > deadline) assert.fail('el widget no recibió la cuenta esperada; la última fue ' + JSON.stringify(last));
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  const widgetUpdates = async (page) => (await nativeCalls(page, 'BudgetWidget', 'update')).length;
+  const widgetEvent = (page, name) => page.evaluate((n) => window.__native.listeners['BudgetWidget:' + n]({}), name);
+
+  await test('widget: al abrir, la app le manda la cuenta del mes y la del siguiente', async (open) => {
+    const { page } = await open({ native: true, seed: { ...p45, 'fijos-app-v1': [
+      fijo(7, 'ingresos', 'Sueldo', 'Sueldos', 30, '2026-11', [['2026-11', 2880.57], ['2026-12', 3000]]),
+      fijo(8, 'gastos', 'Micro', 'Transporte', 1, '2026-11', [['2026-11', 120]]),
+      fijo(9, 'gastos', 'Alquiler', 'Hogar', 20, '2026-11', [['2026-11', 500]]),
+      fijo(10, 'gastos', 'Diezmo', 'Diezmo', 25, '2026-11', [['2026-11', 288]]),
+    ] } });
+    const s = await sentToWidget(page);
+    assert.strictEqual(s.v, 1);
+    assert.strictEqual(s.pending, 0);
+    // Noviembre (día 11): el micro ya se anotó; el alquiler y el sueldo aún no llegan.
+    // Diciembre, por si empieza sin abrir la app: con el aumento de sueldo y todos los fijos por llegar
+    assert.deepStrictEqual(s.months, [
+      { key: '2026-11', pct: 45, base: 2880.57, spent: 120, fixedToCome: 500 },
+      { key: '2026-12', pct: 45, base: 3000, spent: 0, fixedToCome: 620 },
+    ]);
+  });
+
+  await test('widget: se pone al día al anotar un gasto, al revisar y al cambiar el reparto', async (open) => {
+    const { page } = await open({ native: { enabled: true, captured: [aviso('n1', 'Pago QR realizado por Bs 50.00 a JUAN PEREZ')] }, seed: mesNormal });
+    // El pago detectado ya se descuenta y queda por revisar
+    await sentToWidget(page, (s) => s.months[0].spent === 670 && s.pending === 1);
+    await page.fill('#inp-amount', '76.26');
+    await page.fill('#inp-detail', 'Cena');
+    await page.click('#btn-submit');
+    await sentToWidget(page, (s) => s.months[0].spent === 746.26);
+    await page.click('#review-bar');
+    await page.click('#review-list .rv-save');
+    await sentToWidget(page, (s) => s.pending === 0);
+    await goMode(page, 'analisis');
+    await page.fill('#in-gastos', '50');
+    await page.fill('#in-ahorro', '40');
+    await page.click('.pct-save-btn');
+    await sentToWidget(page, (s) => s.months.every((m) => m.pct === 50));
+  });
+
+  await test('widget: al salir de la app se le manda la cuenta en el momento', async (open) => {
+    const { page } = await open({ native: true, seed: mesNormal });
+    await sentToWidget(page);
+    const before = await widgetUpdates(page);
+    await page.evaluate(() => window.__native.listeners['App:pause']({}));
+    assert.strictEqual(await widgetUpdates(page), before + 1);
+    // Lo mismo si la página deja de verse
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert.strictEqual(await widgetUpdates(page), before + 2);
+  });
+
+  await test('widget: al tocarlo se abre «+ Agregar» de Mis Gastos', async (open) => {
+    // La app estaba cerrada, la última vez en Mis Análisis
+    const a = await open({ native: { openAddOnStart: true }, seed: { 'app-mode': 'analisis' } });
+    await a.page.waitForFunction(() => document.getElementById('topbar-title').textContent === '💰 Mis Gastos');
+    assert.strictEqual(await a.page.isVisible('#view-add'), true);
+    // Con la app abierta en Mis Ingresos y ⚙ abierto
+    const b = await open({ native: true, seed: { 'app-mode': 'ingresos' } });
+    await b.page.click('#gear-btn');
+    await widgetEvent(b.page, 'openAdd');
+    assert.strictEqual(await b.page.locator('#settings-modal.show').count(), 0);
+    assert.strictEqual(await b.page.textContent('#topbar-title'), '💰 Mis Gastos');
+    assert.strictEqual(await b.page.isVisible('#view-add'), true);
+    // Ya en Mis Gastos, mirando el historial
+    await b.page.click('#tab-list');
+    await widgetEvent(b.page, 'openAdd');
+    assert.strictEqual(await b.page.isVisible('#view-add'), true);
+    assert.strictEqual(await b.page.isVisible('#view-list'), false);
+  });
+
+  await test('widget: en ⚙ se puede poner en la pantalla de inicio', async (open) => {
+    const { page } = await open({ native: true });
+    await page.click('#gear-btn');
+    assert.strictEqual(await page.isVisible('#widget-section'), true);
+    assert.strictEqual(await page.textContent('#widget-summary'), 'Cuánto te queda este mes, sin abrir la app');
+    await page.click('#widget-card');
+    await page.waitForFunction(() => window.__native.calls.some((c) => c.plugin === 'BudgetWidget' && c.method === 'requestPin'));
+    assert.strictEqual(await page.isVisible('#widget-help'), false);
+    // Android muestra su ventana para ponerlo; al volver a la app ya está puesto
+    await page.evaluate(() => window.__native.listeners['App:resume']({}));
+    await page.waitForFunction(() => document.getElementById('widget-summary').textContent === '✓ Ya está en tu pantalla de inicio');
+    assert.match(await page.getAttribute('#widget-card', 'class'), /\bon\b/);
+  });
+
+  await test('widget: si el teléfono no deja ponerlo desde la app, explica cómo', async (open) => {
+    const { page } = await open({ native: { widgetCanPin: false } });
+    await page.click('#gear-btn');
+    await page.click('#widget-card');
+    await page.waitForSelector('#widget-help', { state: 'visible' });
+    assert.match(await page.textContent('#widget-help'), /Mantén presionado un espacio vacío de la pantalla de inicio, toca «Widgets»/);
+  });
+
+  await test('widget: en la versión web no aparece', async (open) => {
+    const { page } = await open();
+    await page.click('#gear-btn');
+    assert.strictEqual(await page.isVisible('#widget-section'), false);
+  });
+
   console.log('Diezmo');
 
   // Noviembre: mercado Bs 1.000 y el diezmo de octubre (Bs 300) pagado el 4/11

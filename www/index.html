@@ -697,6 +697,18 @@
         <div class="cc-go">›</div>
       </div>
     </div>
+    <div id="widget-section" style="display:none">
+      <div class="settings-title spaced">Pantalla de inicio</div>
+      <div class="capture-card" id="widget-card" onclick="pinWidget()">
+        <div class="cc-icon">📱</div>
+        <div class="cc-text">
+          <div class="cc-name">Widget «Para gastar»</div>
+          <div class="cc-desc" id="widget-summary">Cuánto te queda este mes, sin abrir la app</div>
+        </div>
+        <div class="cc-go">›</div>
+      </div>
+      <div class="backup-note" id="widget-help" style="display:none">Tu teléfono no deja ponerlo desde aquí. Mantén presionado un espacio vacío de la pantalla de inicio, toca «Widgets» y busca «Mis Finanzas».</div>
+    </div>
     <div class="settings-title spaced">Copia de seguridad</div>
     <div class="backup-row">
       <button class="backup-btn" id="btn-export" onclick="exportData()">📤 Exportar</button>
@@ -970,6 +982,7 @@ function refreshPctTotal() {
 function savePcts() {
   localStorage.setItem('analisis-pcts', JSON.stringify(pcts));
   toast('✓ Configuración guardada');
+  pushWidget();
 }
 
 
@@ -1107,6 +1120,7 @@ function hideAllViews() {
 function openSettings() {
   document.getElementById('settings-modal').classList.add('show');
   document.getElementById('gear-btn').classList.add('open');
+  refreshWidgetStatus();
 }
 function closeSettings() {
   document.getElementById('settings-modal').classList.remove('show');
@@ -2493,17 +2507,20 @@ function confirmFixedMatch(kind, id, fixedId, month) {
 // que entra en el mes, menos lo ya gastado. El diezmo y los préstamos no cuentan como gasto.
 // Solo informa: no manda avisos.
 function round2(n) { return Math.round(n * 100) / 100; }
-function monthBudget(key) {
+// projected: la cuenta de un mes que aún no empieza, como si ya hubiera llegado (para el widget)
+function monthBudget(key, { projected = false } = {}) {
   const [y, m] = key.split('-').map(Number);
   const inMonth = e => { const d = new Date(e.date); return d.getFullYear() === y && d.getMonth() === m - 1; };
   const sum = list => list.reduce((s, e) => s + e.amount, 0);
   const gastos = readList(DATA_KEYS.gastos), ingresos = readList(DATA_KEYS.ingresos);
-  const income = sum(ingresos.filter(e => inMonth(e) && !isLoanFlow(e)));
+  // Un ingreso detectado que aún no revisaste no cuenta todavía: puede ser tu sueldo, que ya
+  // cuenta como fijo, o dinero que pasaste entre tus cuentas. Un pago detectado sí cuenta ya.
+  const income = sum(ingresos.filter(e => inMonth(e) && !isLoanFlow(e) && !e.pending));
   const spent = sum(gastos.filter(e => inMonth(e) && !isLoanFlow(e) && !isTithe(e)));
   // Fijos de este mes cuyo día aún no llegó: el sueldo por llegar ya cuenta como ingreso del mes
   // y los gastos fijos que faltan ya se descuentan, para que lo que queda no cambie de golpe.
   let incomeToCome = 0, fixedToCome = 0;
-  if (key === monthKeyOf(new Date())) {
+  if (projected || key === monthKeyOf(new Date())) {
     for (const f of readFixed()) {
       if (f.start > key || (f.upTo && f.upTo >= key)) continue; // no empezó, o este mes ya se procesó
       const list = f.kind === 'ingresos' ? ingresos : gastos;
@@ -2586,6 +2603,7 @@ const Native = (() => {
     Filesystem: X.registerPlugin('Filesystem'),
     Share: X.registerPlugin('Share'),
     PaymentCapture: X.registerPlugin('PaymentCapture'),
+    BudgetWidget: X.registerPlugin('BudgetWidget'),
   };
 })();
 
@@ -2621,6 +2639,60 @@ if (Native) {
     document.getElementById('app-version').textContent = 'Versión ' + info.version + ' (' + info.build + ')';
   }).catch(() => {});
 }
+
+// ── WIDGET «PARA GASTAR» ─────────────────────────────
+// El widget de la pantalla de inicio muestra lo mismo que la tarjeta «Para gastar». Los datos
+// están aquí, así que se le manda la cuenta cada vez que cambian; Android reparte lo que queda
+// entre los días que faltan y descuenta los pagos que el banco avise con la app cerrada
+// (BudgetWidget.java). Va también la del mes siguiente, por si el mes cambia sin abrir la app.
+function widgetSnapshot() {
+  const cur = monthKeyOf(new Date());
+  const month = b => ({ key: b.key, pct: b.pct, base: b.base, spent: b.spent, fixedToCome: b.fixedToCome });
+  return {
+    v: 1, at: Date.now(), pending: reviewCards().length,
+    months: [month(monthBudget(cur)), month(monthBudget(addMonths(cur, 1), { projected: true }))],
+  };
+}
+let widgetTimer = null;
+// Varios cambios seguidos se mandan juntos; now: mandarlo ya (al salir de la app)
+function pushWidget(now) {
+  if (!Native) return;
+  clearTimeout(widgetTimer);
+  widgetTimer = null;
+  const send = () => { widgetTimer = null; Native.BudgetWidget.update({ snapshot: widgetSnapshot() }).catch(() => {}); };
+  if (now) send(); else widgetTimer = setTimeout(send, 300);
+}
+async function refreshWidgetStatus() {
+  if (!Native) return;
+  let st;
+  try { st = await Native.BudgetWidget.getStatus(); } catch (e) { return; }
+  const installed = (st && st.installed) || 0;
+  document.getElementById('widget-card').classList.toggle('on', installed > 0);
+  document.getElementById('widget-summary').textContent = installed > 0
+    ? '✓ Ya está en tu pantalla de inicio' : 'Cuánto te queda este mes, sin abrir la app';
+}
+// Android muestra su propia ventana para ponerlo; si el teléfono no lo permite, se explica a mano
+async function pinWidget() {
+  let res = null;
+  try { res = await Native.BudgetWidget.requestPin(); } catch (e) { /* se explica cómo ponerlo a mano */ }
+  document.getElementById('widget-help').style.display = res && res.requested ? 'none' : '';
+}
+// Se abrió la app tocando el widget: «+ Agregar» de Mis Gastos, sin nada abierto encima
+const OVERLAYS = ['picker-sheet', 'csel-overlay', 'capture-sheet', 'review-sheet', 'import-modal', 'del-modal',
+  'repay-modal', 'loan-modal', 'loan-actions', 'fixed-sheet', 'settings-modal'];
+function openAddFromWidget() {
+  for (let i = 0; i < OVERLAYS.length && OVERLAYS.some(isShown); i++) handleBack();
+  if (currentModeKey !== 'gastos') { switchMode('gastos'); return; }
+  if (editingId !== null) cancelEdit();
+  showTab('add');
+}
+if (Native) {
+  document.getElementById('widget-section').style.display = '';
+  Native.BudgetWidget.addListener('openAdd', () => openAddFromWidget());
+  // Al salir de la app, el widget se queda con lo último
+  Native.App.addListener('pause', () => pushWidget(true));
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') pushWidget(true); });
 
 // ── COPIA DE SEGURIDAD ───────────────────────────────
 const DATA_KEYS = { gastos: 'gastos-app-v1', ingresos: 'ingresos-app-v1' };
@@ -3038,6 +3110,8 @@ function updateReviewBar() {
     : cards.every(c => c.type === 'single' && c.kind === 'gastos') ? ['pago', 'pagos'] : ['movimiento', 'movimientos'];
   document.getElementById('review-bar').classList.toggle('show', n > 0);
   document.getElementById('review-bar-text').textContent = plural(n, word[0], word[1]) + ' por revisar';
+  // Se llama cada vez que cambian los datos guardados: el widget también se pone al día
+  pushWidget();
 }
 function pairCardHtml(g, i) {
   const side = (e, income) => `
@@ -3360,7 +3434,7 @@ if (Native) {
   document.getElementById('capture-section').style.display = '';
   Native.PaymentCapture.addListener('captured', () => syncCaptured());
   Native.PaymentCapture.addListener('openReview', () => openReviewFromAlert());
-  Native.App.addListener('resume', () => { onAppShown(); refreshCaptureStatus(); syncCaptured(); });
+  Native.App.addListener('resume', () => { onAppShown(); refreshCaptureStatus(); syncCaptured(); refreshWidgetStatus(); });
   // Al abrir: Android debe vigilar exactamente las apps elegidas aquí
   Native.PaymentCapture.setWatched({ packages: captureApps().map(a => a.pkg) }).catch(() => {})
     .then(() => { refreshCaptureStatus().then(maybeAskNotify); syncCaptured(); });

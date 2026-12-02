@@ -2,4 +2,17 @@
 <resources>
     <!-- Fondo de la app: el mismo color de fondo que usa la parte web -->
     <color name="appBackground">#0F0F0F</color>
+    <!-- Widget: los mismos colores de la app (www/index.html) -->
+    <color name="widget_bg">#1A1A1A</color>
+    <color name="widget_border">#2E2E2E</color>
+    <color name="widget_track">#242424</color>
+    <color name="widget_text">#F0EDE8</color>
+    <color name="widget_text2">#8A8682</color>
+    <color name="widget_ok">#6FCF8A</color>
+    <color name="widget_warn">#F5A742</color>
+    <color name="widget_over">#F07070</color>
+    <color name="widget_bar_ok">#D4A847</color>
+    <color name="widget_bar_over">#C94040</color>
+    <color name="widget_badge_bg">#2A2215</color>
+    <color name="widget_badge_text">#F5C842</color>
 </resources>

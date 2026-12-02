@@ -12,6 +12,10 @@ function fakeNativeBridge(capture) {
     notifyAnswer: capture.notifyAnswer || 'granted',
     // Simula que la app se abrió tocando el aviso (Android guarda el evento hasta que la página escucha)
     openReviewOnStart: !!capture.openReviewOnStart,
+    // Widget «Para gastar»: cuántos hay puestos y si el teléfono deja ponerlo desde la app;
+    // openAddOnStart: la app se abrió tocando el widget
+    widget: { installed: capture.widgetInstalled || 0, canPin: capture.widgetCanPin !== false },
+    openAddOnStart: !!capture.openAddOnStart,
   };
   const promise = { rtype: 'promise' };
   window.Capacitor = {
@@ -24,6 +28,12 @@ function fakeNativeBridge(capture) {
         methods: [{ name: 'addListener' }, { name: 'removeListener' }].concat(
           ['getStatus', 'listApps', 'setWatched', 'openAccessSettings', 'openAppInfo', 'getCaptured', 'removeCaptured',
             'setNotifyEnabled', 'requestNotifyPermission', 'openNotifySettings'].map((name) => ({ name, ...promise }))
+        ),
+      },
+      {
+        name: 'BudgetWidget',
+        methods: [{ name: 'addListener' }, { name: 'removeListener' }].concat(
+          ['update', 'getStatus', 'requestPin'].map((name) => ({ name, ...promise }))
         ),
       },
     ],
@@ -49,14 +59,29 @@ function fakeNativeBridge(capture) {
           st.captured = st.captured.filter((i) => !options.ids.includes(i.id));
         }
       }
+      if (plugin === 'BudgetWidget') {
+        const w = window.__native.widget;
+        if (method === 'getStatus') return Promise.resolve({ installed: w.installed, canPin: w.canPin });
+        // Como si la persona aceptara la ventana de Android
+        if (method === 'requestPin') {
+          if (w.canPin) w.installed++;
+          return Promise.resolve({ installed: w.installed, canPin: w.canPin, requested: w.canPin });
+        }
+      }
       return Promise.resolve({});
     },
     nativeCallback(plugin, method, options, callback) {
       window.__native.calls.push({ plugin, method, options });
       if (method === 'addListener') {
-        window.__native.listeners[plugin + ':' + options.eventName] = callback;
+        // Puede haber varios para el mismo evento: se llaman todos
+        const key = plugin + ':' + options.eventName, prev = window.__native.listeners[key];
+        window.__native.listeners[key] = prev ? (data) => { prev(data); callback(data); } : callback;
         if (plugin === 'PaymentCapture' && options.eventName === 'openReview' && window.__native.openReviewOnStart) {
           window.__native.openReviewOnStart = false;
+          setTimeout(() => callback({}), 0);
+        }
+        if (plugin === 'BudgetWidget' && options.eventName === 'openAdd' && window.__native.openAddOnStart) {
+          window.__native.openAddOnStart = false;
           setTimeout(() => callback({}), 0);
         }
       }

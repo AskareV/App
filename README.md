@@ -35,7 +35,16 @@ Mis Fijos y Mis Análisis.
 Para gastar: en Mis Gastos (arriba de «+ Agregar» y en Resumen) una tarjeta muestra cuánto
 queda para gastar en el mes: el porcentaje de gastos de `analisis-pcts` sobre los ingresos del
 mes (contando los ingresos fijos que aún no llegan), menos lo gastado (sin diezmo ni préstamos)
-y menos los gastos fijos que faltan ese mes. Solo informa; no manda avisos.
+y menos los gastos fijos que faltan ese mes. Solo informa; no manda avisos. Un pago detectado
+(«por revisar») se descuenta enseguida; un ingreso detectado cuenta cuando se revisa, porque
+puede ser el sueldo que ya está como fijo o dinero pasado entre cuentas propias.
+
+Widget (Android): muestra lo mismo en la pantalla de inicio; se pone desde ⚙ → «Pantalla de
+inicio» y al tocarlo abre «+ Agregar» (la campana abre «Por revisar»). La parte web le manda
+la cuenta con `widgetSnapshot()` cada vez que cambian los datos y al salir de la app: la del
+mes y la del siguiente, por si el mes cambia sin abrirla. `BudgetWidget` la guarda (preferencias
+`budget_widget`), descuenta los pagos que el banco avise con la app cerrada y Android lo vuelve
+a dibujar cada hora; el cálculo está en `WidgetModel`, que se prueba sin teléfono.
 
 Diezmo: se anota en Mis Gastos con `cat: "Diezmo"`, pero es una parte aparte del sueldo
 (no un gasto): no se suma a los gastos del mes (barra de arriba, Resumen, Histórico) y se
@@ -72,7 +81,8 @@ Las de la lectura de avisos en segundo plano (Java) corren sin teléfono:
 gradle -p android :app:testReleaseUnitTest
 ```
 
-Las dos usan los mismos avisos de ejemplo, en `tests/notices.tsv`.
+Las dos usan los mismos avisos de ejemplo, en `tests/notices.tsv`. Las de Java también
+prueban lo que muestra el widget (`WidgetModelTest`).
 
 ## Generar el APK
 

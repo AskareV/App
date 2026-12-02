@@ -14,7 +14,6 @@ import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
-import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -169,14 +168,7 @@ final class PaymentAlert {
     }
 
     private static String what(JSONObject it) {
-        return (it.optBoolean("in") ? "Recibiste " : "Pagaste ") + money(it.optDouble("amount"));
-    }
-
-    private static String money(double value) {
-        NumberFormat f = NumberFormat.getNumberInstance(Locale.forLanguageTag("es-BO"));
-        f.setMinimumFractionDigits(2);
-        f.setMaximumFractionDigits(2);
-        return "Bs. " + f.format(value);
+        return (it.optBoolean("in") ? "Recibiste " : "Pagaste ") + Money.format(it.optDouble("amount"));
     }
 
     private static String time(long when) {

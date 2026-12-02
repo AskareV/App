@@ -4,4 +4,10 @@
     <string name="title_activity_main">Mis Finanzas</string>
     <string name="package_name">com.askarev.misfinanzas</string>
     <string name="custom_url_scheme">com.askarev.misfinanzas</string>
+    <string name="widget_budget_label">Para gastar</string>
+    <string name="widget_budget_description">Cuánto te queda para gastar este mes</string>
+    <string name="widget_budget_title">PARA GASTAR</string>
+    <string name="widget_preview_title">PARA GASTAR EN EL MES</string>
+    <string name="widget_preview_amount">Bs. 676,26</string>
+    <string name="widget_preview_footer">Bs. 37,57 por día · 18 días</string>
 </resources>
