@@ -254,8 +254,10 @@ public class PaymentCapturePlugin extends Plugin {
     public void getCaptured(PluginCall call) {
         JSObject result = new JSObject();
         try {
-            result.put("items", JSArray.from(CaptureStore.getQueue(getContext())));
-        } catch (RuntimeException e) {
+            // Se copia desde el texto: JSArray.from() con una lista JSON devuelve null en Android
+            // (solo acepta arreglos de Java) y la app no recibía ningún aviso
+            result.put("items", new JSArray(CaptureStore.getQueue(getContext()).toString()));
+        } catch (JSONException | RuntimeException e) {
             result.put("items", new JSArray());
         }
         call.resolve(result);
