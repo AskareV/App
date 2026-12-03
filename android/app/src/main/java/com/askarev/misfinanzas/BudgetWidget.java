@@ -130,7 +130,8 @@ public class BudgetWidget extends AppWidgetProvider {
                     manager.updateAppWidget(id, height > 0 && height < fullHeight ? compact : full);
                 }
             }
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
+            // Nunca debe cerrar la app: a lo sumo el widget queda como estaba
             Log.w(TAG, "No se pudo dibujar el widget", e);
         }
     }

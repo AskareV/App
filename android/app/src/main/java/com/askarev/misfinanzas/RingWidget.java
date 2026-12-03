@@ -8,6 +8,8 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.widget.RemoteViews;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Widget cuadrado (2 × 2) con un anillo, como el icono de la app: en amarillo lo gastado del
@@ -22,7 +24,9 @@ public class RingWidget extends AppWidgetProvider {
     /** Tamaño que se supone si la pantalla de inicio no lo dice (dp). */
     private static final int DEFAULT_SIZE_DP = 150;
     /** Tope de la imagen, para no mandar imágenes enormes a la pantalla de inicio (px). */
-    private static final int MAX_SIZE_PX = 600;
+    private static final int MAX_SIZE_PX = 400;
+    /** Lo último que se dibujó en cada widget (id → contenido y tamaño), para no repetirlo. */
+    private static final Map<Integer, String> lastDrawn = new HashMap<>();
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -46,12 +50,36 @@ public class RingWidget extends AppWidgetProvider {
         }
     }
 
+    /**
+     * Solo se manda una imagen nueva si cambió lo que muestra o el tamaño: algunas pantallas de
+     * inicio avisan de un «cambio de tamaño» cada vez que reciben el widget, y redibujarlo cada
+     * vez dejaba a la app dando vueltas hasta que Android la cerraba.
+     */
     private static void render(Context context, AppWidgetManager manager, int[] ids) {
         try {
             RingFace face = RingFace.of(BudgetWidget.currentModel(context));
-            for (int id : ids) manager.updateAppWidget(id, views(context, face, sizePx(context, manager.getAppWidgetOptions(id))));
-        } catch (RuntimeException e) {
+            for (int id : ids) {
+                int size = sizePx(context, manager.getAppWidgetOptions(id));
+                String key = face.state + "|" + face.label + "|" + face.amount + "|" + face.sub + "|" + face.spent + "|" + face.fixed + "|" + face.pending + "|" + size;
+                synchronized (lastDrawn) {
+                    if (key.equals(lastDrawn.get(id))) continue;
+                    lastDrawn.put(id, key);
+                }
+                manager.updateAppWidget(id, views(context, face, size));
+            }
+        } catch (Throwable e) {
+            // Nunca debe cerrar la app: a lo sumo el widget queda como estaba
             Log.w(TAG, "No se pudo dibujar el widget del anillo", e);
+            synchronized (lastDrawn) {
+                lastDrawn.clear();
+            }
+        }
+    }
+
+    @Override
+    public void onDeleted(Context context, int[] ids) {
+        synchronized (lastDrawn) {
+            for (int id : ids) lastDrawn.remove(id);
         }
     }
 

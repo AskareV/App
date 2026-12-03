@@ -144,13 +144,15 @@ final class CaptureStore {
             return false;
         }
 
-        prefs
+        // commit() y no apply(): que el aviso quede escrito en el teléfono antes de seguir, por si
+        // la app se cierra justo después (con apply() se escribe más tarde y se perdería)
+        boolean saved = prefs
             .edit()
             .putLong(KEY_NEXT_ID, id + 1)
             .putString(KEY_QUEUE, lastItems(queue, MAX_QUEUE).toString())
             .putString(KEY_SEEN, lastItems(seen, MAX_SEEN).toString())
-            .apply();
-        return true;
+            .commit();
+        return saved;
     }
 
     /** Quita de la cola los avisos que la parte web ya procesó. */
