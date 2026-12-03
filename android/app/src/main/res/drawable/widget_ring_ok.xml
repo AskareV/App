@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Anillo del widget cuadrado: verde lo que queda; encima, desde arriba y en sentido horario,
+  amarillo tenue lo separado para gastos fijos que faltan (secondaryProgress) y amarillo lo
+  gastado (progress). Cada parte se dibuja según el nivel que le da RingWidget.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape
+            android:innerRadiusRatio="2.4"
+            android:shape="ring"
+            android:thicknessRatio="12"
+            android:useLevel="false">
+            <solid android:color="@color/widget_ring_left" />
+        </shape>
+    </item>
+    <item android:id="@android:id/secondaryProgress">
+        <rotate android:fromDegrees="270" android:pivotX="50%" android:pivotY="50%" android:toDegrees="270">
+            <shape
+                android:innerRadiusRatio="2.4"
+                android:shape="ring"
+                android:thicknessRatio="12"
+                android:useLevel="true">
+                <solid android:color="@color/widget_ring_fixed" />
+            </shape>
+        </rotate>
+    </item>
+    <item android:id="@android:id/progress">
+        <rotate android:fromDegrees="270" android:pivotX="50%" android:pivotY="50%" android:toDegrees="270">
+            <shape
+                android:innerRadiusRatio="2.4"
+                android:shape="ring"
+                android:thicknessRatio="12"
+                android:useLevel="true">
+                <solid android:color="@color/widget_ring_spent" />
+            </shape>
+        </rotate>
+    </item>
+</layer-list>

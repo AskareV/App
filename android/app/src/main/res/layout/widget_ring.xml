@@ -1,27 +1,122 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget cuadrado con el anillo. Lo dibuja RingWidget; la imagen de ejemplo solo se ve hasta la primera vez -->
+<!--
+  Widget cuadrado con el anillo, como el icono de la app. Lo rellena RingWidget; los textos de
+  aquí solo se ven hasta la primera vez. El anillo lo dibuja Android (widget_ring_ok/over/info),
+  sin imágenes: así se ve nítido y ninguna pantalla de inicio lo rechaza por pesado.
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_background"
-    android:padding="10dp">
+    android:background="@drawable/widget_background">
 
-    <ImageView
-        android:id="@+id/widget_ring"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        android:src="@drawable/widget_ring_preview" />
+    <FrameLayout
+        android:layout_width="108dp"
+        android:layout_height="108dp"
+        android:layout_gravity="center">
+
+        <ProgressBar
+            android:id="@+id/widget_ring_ok"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:indeterminate="false"
+            android:max="1000"
+            android:progress="500"
+            android:progressDrawable="@drawable/widget_ring_ok" />
+
+        <ImageView
+            android:id="@+id/widget_ring_over"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_ring_over"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/widget_ring_info"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_ring_info"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_ring_label"
+                android:layout_width="68dp"
+                android:layout_height="wrap_content"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:fontFamily="sans-serif"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/widget_ring_preview_label"
+                android:textColor="@color/widget_text2"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/widget_ring_amount"
+                android:layout_width="80dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="2dp"
+                android:autoSizeMaxTextSize="22sp"
+                android:autoSizeMinTextSize="11sp"
+                android:autoSizeTextType="uniform"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/widget_ring_preview_amount"
+                android:textColor="@color/widget_ok"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <!-- Mensaje en vez de cifra (sin datos) -->
+            <TextView
+                android:id="@+id/widget_ring_message"
+                android:layout_width="80dp"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:maxLines="3"
+                android:textColor="@color/widget_text2"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_ring_sub"
+                android:layout_width="68dp"
+                android:layout_height="wrap_content"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:fontFamily="sans-serif"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/widget_ring_preview_sub"
+                android:textColor="@color/widget_text2"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </FrameLayout>
 
     <TextView
         android:id="@+id/widget_badge"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
-        android:layout_marginTop="-4dp"
-        android:layout_marginEnd="-4dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginEnd="6dp"
         android:background="@drawable/widget_badge"
         android:includeFontPadding="false"
         android:paddingStart="6dp"

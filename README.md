@@ -47,8 +47,9 @@ mes y la del siguiente, por si el mes cambia sin abrirla. `BudgetWidget` la guar
 a dibujar cada hora; el cálculo está en `WidgetModel`, que se prueba sin teléfono.
 Hay un segundo widget, cuadrado (2 × 2), con un anillo como el icono: en amarillo lo gastado
 del mes, en verde lo que queda (todo en rojo si te pasaste) y la cifra en el centro.
-`RingWidget` lo dibuja como imagen con `RingPainter` al tamaño del widget; qué muestra lo decide
-`RingFace` (probado en `RingFaceTest`). Usa los mismos datos y se redibuja junto con el otro.
+`RingWidget` lo arma con formas que dibuja Android (`drawable/widget_ring_*.xml`, sin imágenes:
+algunas pantallas de inicio rechazaban la imagen por pesada); qué muestra lo decide `RingFace`
+(probado en `RingFaceTest`). Usa los mismos datos y se redibuja junto con el otro.
 
 Diezmo: se anota en Mis Gastos con `cat: "Diezmo"`, pero es una parte aparte del sueldo
 (no un gasto): no se suma a los gastos del mes (barra de arriba, Resumen, Histórico) y se

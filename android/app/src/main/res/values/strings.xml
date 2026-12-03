@@ -8,6 +8,9 @@
     <string name="widget_budget_description">Cuánto te queda para gastar este mes</string>
     <string name="widget_ring_label">Anillo del mes</string>
     <string name="widget_ring_description">Lo gastado y lo que te queda para gastar este mes</string>
+    <string name="widget_ring_preview_label">Para gastar</string>
+    <string name="widget_ring_preview_amount">Bs. 500</string>
+    <string name="widget_ring_preview_sub">Gastado Bs. 500</string>
     <string name="widget_budget_title">PARA GASTAR</string>
     <string name="widget_preview_title">PARA GASTAR EN EL MES</string>
     <string name="widget_preview_amount">Bs. 676,26</string>

@@ -15,4 +15,8 @@
     <color name="widget_bar_over">#C94040</color>
     <color name="widget_badge_bg">#2A2215</color>
     <color name="widget_badge_text">#F5C842</color>
+    <!-- Anillo del widget cuadrado (colores del icono de la app) -->
+    <color name="widget_ring_spent">#E9B949</color>
+    <color name="widget_ring_fixed">#8A7232</color>
+    <color name="widget_ring_left">#5CC98A</color>
 </resources>
