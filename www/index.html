@@ -707,7 +707,7 @@
         </div>
         <div class="cc-go">›</div>
       </div>
-      <div class="backup-note" id="widget-help" style="display:none">Tu teléfono no deja ponerlo desde aquí. Mantén presionado un espacio vacío de la pantalla de inicio, toca «Widgets» y busca «Mis Finanzas».</div>
+      <div class="backup-note" id="widget-help" style="display:none"></div>
     </div>
     <div class="settings-title spaced">Copia de seguridad</div>
     <div class="backup-row">
@@ -2670,12 +2670,24 @@ async function refreshWidgetStatus() {
   document.getElementById('widget-card').classList.toggle('on', installed > 0);
   document.getElementById('widget-summary').textContent = installed > 0
     ? '✓ Ya está en tu pantalla de inicio' : 'Cuánto te queda este mes, sin abrir la app';
+  if (installed > 0) document.getElementById('widget-help').style.display = 'none';
 }
-// Android muestra su propia ventana para ponerlo; si el teléfono no lo permite, se explica a mano
+const WIDGET_BY_HAND = 'Mantén presionado un espacio vacío de la pantalla de inicio, toca «Widgets» y busca «Mis Finanzas».';
+// Android muestra su propia ventana para ponerlo. Si se cierra sin aceptar, algunos teléfonos
+// (Xiaomi, por ejemplo) ya no la vuelven a mostrar y no avisan, así que siempre se explica
+// también cómo ponerlo a mano; la explicación se va sola cuando el widget ya está puesto.
 async function pinWidget() {
   let res = null;
   try { res = await Native.BudgetWidget.requestPin(); } catch (e) { /* se explica cómo ponerlo a mano */ }
-  document.getElementById('widget-help').style.display = res && res.requested ? 'none' : '';
+  const help = document.getElementById('widget-help');
+  help.textContent = res && res.requested
+    ? 'Si no aparece la ventana para ponerlo, o la cerraste, ponlo a mano: ' + WIDGET_BY_HAND.charAt(0).toLowerCase() + WIDGET_BY_HAND.slice(1) +
+      ' En Xiaomi, también puedes activar «Accesos directos en pantalla de inicio» en los permisos de la app y volver a tocar aquí.'
+    : 'Tu teléfono no deja ponerlo desde aquí. ' + WIDGET_BY_HAND;
+  help.style.display = '';
+  // Algunas pantallas de inicio lo ponen un momento después de aceptar
+  setTimeout(refreshWidgetStatus, 1500);
+  setTimeout(refreshWidgetStatus, 4000);
 }
 // Se abrió la app tocando el widget: «+ Agregar» de Mis Gastos, sin nada abierto encima
 const OVERLAYS = ['picker-sheet', 'csel-overlay', 'capture-sheet', 'review-sheet', 'import-modal', 'del-modal',

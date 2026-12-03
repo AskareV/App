@@ -1330,11 +1330,25 @@ async function main() {
     assert.strictEqual(await page.textContent('#widget-summary'), 'Cuánto te queda este mes, sin abrir la app');
     await page.click('#widget-card');
     await page.waitForFunction(() => window.__native.calls.some((c) => c.plugin === 'BudgetWidget' && c.method === 'requestPin'));
-    assert.strictEqual(await page.isVisible('#widget-help'), false);
     // Android muestra su ventana para ponerlo; al volver a la app ya está puesto
     await page.evaluate(() => window.__native.listeners['App:resume']({}));
     await page.waitForFunction(() => document.getElementById('widget-summary').textContent === '✓ Ya está en tu pantalla de inicio');
     assert.match(await page.getAttribute('#widget-card', 'class'), /\bon\b/);
+    assert.strictEqual(await page.isVisible('#widget-help'), false);
+  });
+
+  await test('widget: si se cierra la ventana de Android sin aceptar, al tocar de nuevo explica cómo ponerlo', async (open) => {
+    const { page } = await open({ native: { widgetDecline: true } });
+    await page.click('#gear-btn');
+    await page.click('#widget-card');
+    await page.evaluate(() => window.__native.listeners['App:resume']({}));
+    await page.click('#widget-card');
+    await page.waitForFunction(() => window.__native.calls.filter((c) => c.plugin === 'BudgetWidget' && c.method === 'requestPin').length === 2);
+    await page.waitForSelector('#widget-help', { state: 'visible' });
+    const help = await page.textContent('#widget-help');
+    assert.match(help, /o la cerraste, ponlo a mano: mantén presionado un espacio vacío de la pantalla de inicio/);
+    assert.match(help, /Xiaomi/);
+    assert.strictEqual(await page.textContent('#widget-summary'), 'Cuánto te queda este mes, sin abrir la app');
   });
 
   await test('widget: si el teléfono no deja ponerlo desde la app, explica cómo', async (open) => {

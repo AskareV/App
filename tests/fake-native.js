@@ -64,7 +64,8 @@ function fakeNativeBridge(capture) {
         if (method === 'getStatus') return Promise.resolve({ installed: w.installed, canPin: w.canPin });
         // Como si la persona aceptara la ventana de Android
         if (method === 'requestPin') {
-          if (w.canPin) w.installed++;
+          // widgetDecline: la persona cierra la ventana sin aceptar
+          if (w.canPin && !capture.widgetDecline) w.installed++;
           return Promise.resolve({ installed: w.installed, canPin: w.canPin, requested: w.canPin });
         }
       }
