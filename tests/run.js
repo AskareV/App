@@ -1351,6 +1351,19 @@ async function main() {
     assert.strictEqual(await page.textContent('#widget-summary'), 'Cuánto te queda este mes, sin abrir la app');
   });
 
+  await test('widget: el del anillo se pide aparte y se marca cuando está puesto', async (open) => {
+    const { page } = await open({ native: true });
+    await page.click('#gear-btn');
+    assert.strictEqual(await page.textContent('#ring-summary'), 'Cuadrado: lo gastado y lo que te queda');
+    await page.click('#ring-card');
+    await page.waitForFunction(() => window.__native.calls.some((c) => c.plugin === 'BudgetWidget' && c.method === 'requestPin' && c.options && c.options.kind === 'ring'));
+    await page.evaluate(() => window.__native.listeners['App:resume']({}));
+    await page.waitForFunction(() => document.getElementById('ring-summary').textContent === '✓ Ya está en tu pantalla de inicio');
+    // El otro sigue sin poner
+    assert.strictEqual(await page.textContent('#widget-summary'), 'Cuánto te queda este mes, sin abrir la app');
+    assert.strictEqual(await page.isVisible('#widget-help'), false);
+  });
+
   await test('widget: si el teléfono no deja ponerlo desde la app, explica cómo', async (open) => {
     const { page } = await open({ native: { widgetCanPin: false } });
     await page.click('#gear-btn');

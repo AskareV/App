@@ -48,14 +48,38 @@ final class WidgetModel {
     final int progress;
     /** Movimientos por revisar en la app. */
     final int pending;
+    /** Por qué no hay cifra (si el estado es INFO): NO_DATA, STALE o NO_INCOME. */
+    final int info;
+    /** Las cuentas del mes (en cero si el estado es INFO). */
+    final double allowance, spent, fixedToCome, remaining;
+
+    static final int NO_DATA = 1;
+    static final int STALE = 2;
+    static final int NO_INCOME = 3;
 
     private WidgetModel(int state, String title, String main, String footer, int progress, int pending) {
+        this(state, title, main, footer, progress, pending, 0, 0, 0, 0, 0);
+    }
+
+    private WidgetModel(
+        int state, String title, String main, String footer, int progress, int pending,
+        int info, double allowance, double spent, double fixedToCome, double remaining
+    ) {
         this.state = state;
         this.title = title.toUpperCase(SPANISH);
         this.main = main;
         this.footer = footer;
         this.progress = progress;
         this.pending = pending;
+        this.info = info;
+        this.allowance = allowance;
+        this.spent = spent;
+        this.fixedToCome = fixedToCome;
+        this.remaining = remaining;
+    }
+
+    private static WidgetModel info(int reason, String title, String main, int pending) {
+        return new WidgetModel(INFO, title, main, "", 0, pending, reason, 0, 0, 0, 0);
     }
 
     /** Lo mismo en una frase, para quien usa el lector de pantalla. */
@@ -172,16 +196,16 @@ final class WidgetModel {
         }
 
         if (snapshot == null) {
-            return new WidgetModel(INFO, "Mis Finanzas", "Abre la app para ver cuánto te queda este mes.", "", 0, detected);
+            return info(NO_DATA, "Mis Finanzas", "Abre la app para ver cuánto te queda este mes.", detected);
         }
         int pending = snapshot.pending + detected;
         Month m = snapshot.month(key);
         if (m == null) {
             // La app no se abrió desde hace más de un mes: no sabe los ingresos de este
-            return new WidgetModel(INFO, title, "Toca para actualizar", "", 0, pending);
+            return info(STALE, title, "Toca para actualizar", pending);
         }
         if (m.base <= 0) {
-            return new WidgetModel(INFO, title, "Anota lo que ganas este mes para ver cuánto te queda.", "", 0, pending);
+            return info(NO_INCOME, title, "Anota lo que ganas este mes para ver cuánto te queda.", pending);
         }
 
         double allowance = round2(m.base * m.pct / 100);
@@ -191,13 +215,15 @@ final class WidgetModel {
         int progress = (int) Math.round(Math.max(0, Math.min(1, ratio)) * PROGRESS_MAX);
 
         if (remaining < 0) {
-            return new WidgetModel(OVER, title, "−" + Money.format(-remaining), "Te pasaste del " + percent(m.pct) + " para gastos", progress, pending);
+            return new WidgetModel(OVER, title, "−" + Money.format(-remaining), "Te pasaste del " + percent(m.pct) + " para gastos", progress, pending,
+                0, allowance, spent, m.fixedToCome, remaining);
         }
         int daysLeft = daysInMonth - day + 1;
         String footer = daysLeft > 1
             ? Money.format(remaining / daysLeft) + " por día · " + daysLeft + " días"
             : "Hoy es el último día del mes";
-        return new WidgetModel(ratio >= WARN_RATIO ? WARN : OK, title, Money.format(remaining), footer, progress, pending);
+        return new WidgetModel(ratio >= WARN_RATIO ? WARN : OK, title, Money.format(remaining), footer, progress, pending,
+            0, allowance, spent, m.fixedToCome, remaining);
     }
 
     static String monthKey(int year, int month) {

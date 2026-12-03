@@ -45,6 +45,10 @@ la cuenta con `widgetSnapshot()` cada vez que cambian los datos y al salir de la
 mes y la del siguiente, por si el mes cambia sin abrirla. `BudgetWidget` la guarda (preferencias
 `budget_widget`), descuenta los pagos que el banco avise con la app cerrada y Android lo vuelve
 a dibujar cada hora; el cálculo está en `WidgetModel`, que se prueba sin teléfono.
+Hay un segundo widget, cuadrado (2 × 2), con un anillo como el icono: en amarillo lo gastado
+del mes, en verde lo que queda (todo en rojo si te pasaste) y la cifra en el centro.
+`RingWidget` lo dibuja como imagen con `RingPainter` al tamaño del widget; qué muestra lo decide
+`RingFace` (probado en `RingFaceTest`). Usa los mismos datos y se redibuja junto con el otro.
 
 Diezmo: se anota en Mis Gastos con `cat: "Diezmo"`, pero es una parte aparte del sueldo
 (no un gasto): no se suma a los gastos del mes (barra de arriba, Resumen, Histórico) y se
@@ -82,7 +86,7 @@ gradle -p android :app:testReleaseUnitTest
 ```
 
 Las dos usan los mismos avisos de ejemplo, en `tests/notices.tsv`. Las de Java también
-prueban lo que muestra el widget (`WidgetModelTest`).
+prueban lo que muestran los widgets (`WidgetModelTest`, `RingFaceTest`).
 
 ## Generar el APK
 

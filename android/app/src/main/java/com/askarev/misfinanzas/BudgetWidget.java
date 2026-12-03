@@ -42,8 +42,8 @@ public class BudgetWidget extends AppWidgetProvider {
     private static final String TAG = "MisFinanzas";
     private static final String PREFS = "budget_widget";
     private static final String KEY_SNAPSHOT = "snapshot";
-    private static final int REQUEST_OPEN_ADD = 2001;
-    private static final int REQUEST_OPEN_REVIEW = 2002;
+    static final int REQUEST_OPEN_ADD = 2001;
+    static final int REQUEST_OPEN_REVIEW = 2002;
     /** Alto que se supone para el diseño completo si no se pudo medir (dp). */
     private static final float FALLBACK_FULL_HEIGHT_DP = 130;
 
@@ -70,7 +70,7 @@ public class BudgetWidget extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         String action = intent == null ? null : intent.getAction();
-        // Cambió la hora o la zona horaria, o se instaló una versión nueva de la app
+        // Cambió la hora o la zona horaria, o se instaló una versión nueva de la app (también el anillo)
         if (
             Intent.ACTION_TIME_CHANGED.equals(action) ||
             Intent.ACTION_TIMEZONE_CHANGED.equals(action) ||
@@ -80,7 +80,7 @@ public class BudgetWidget extends AppWidgetProvider {
         }
     }
 
-    /** Vuelve a dibujar todos los widgets puestos (si no hay ninguno, no hace nada). */
+    /** Vuelve a dibujar todos los widgets puestos, los dos tipos (si no hay ninguno, no hace nada). */
     static void refreshAll(Context context) {
         // Se mide el diseño con vistas de verdad: mejor en el hilo principal
         if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -96,14 +96,15 @@ public class BudgetWidget extends AppWidgetProvider {
         } catch (RuntimeException e) {
             Log.w(TAG, "No se pudo actualizar el widget", e);
         }
+        RingWidget.refresh(context);
     }
 
-    /** Cuántos widgets hay puestos en la pantalla de inicio. */
-    static int count(Context context) {
+    /** Cuántos widgets de un tipo hay puestos en la pantalla de inicio. */
+    static int count(Context context, Class<?> provider) {
         try {
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
             if (manager == null) return 0;
-            int[] ids = manager.getAppWidgetIds(new ComponentName(context, BudgetWidget.class));
+            int[] ids = manager.getAppWidgetIds(new ComponentName(context, provider));
             return ids == null ? 0 : ids.length;
         } catch (RuntimeException e) {
             return 0;
@@ -134,7 +135,7 @@ public class BudgetWidget extends AppWidgetProvider {
         }
     }
 
-    private static WidgetModel currentModel(Context context) {
+    static WidgetModel currentModel(Context context) {
         Calendar now = Calendar.getInstance();
         return WidgetModel.compute(
             WidgetModel.Snapshot.parse(prefs(context).getString(KEY_SNAPSHOT, null)),
@@ -221,7 +222,7 @@ public class BudgetWidget extends AppWidgetProvider {
         if (show) views.setProgressBar(id, WidgetModel.PROGRESS_MAX, progress, false);
     }
 
-    private static PendingIntent openApp(Context c, int requestCode, String action, String extra) {
+    static PendingIntent openApp(Context c, int requestCode, String action, String extra) {
         Intent intent = new Intent(c, MainActivity.class)
             .setAction(action)
             .putExtra(extra, true)

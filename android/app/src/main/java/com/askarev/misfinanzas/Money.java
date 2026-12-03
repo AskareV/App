@@ -19,4 +19,12 @@ final class Money {
         f.setRoundingMode(RoundingMode.HALF_UP);
         return "Bs. " + f.format(value);
     }
+
+    /** Sin centavos, para el anillo: "Bs. 1.296". */
+    static String whole(double value) {
+        NumberFormat f = NumberFormat.getNumberInstance(BOLIVIA);
+        f.setMaximumFractionDigits(0);
+        f.setRoundingMode(RoundingMode.HALF_UP);
+        return "Bs. " + f.format(value);
+    }
 }

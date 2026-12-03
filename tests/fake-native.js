@@ -14,7 +14,7 @@ function fakeNativeBridge(capture) {
     openReviewOnStart: !!capture.openReviewOnStart,
     // Widget «Para gastar»: cuántos hay puestos y si el teléfono deja ponerlo desde la app;
     // openAddOnStart: la app se abrió tocando el widget
-    widget: { installed: capture.widgetInstalled || 0, canPin: capture.widgetCanPin !== false },
+    widget: { installed: capture.widgetInstalled || 0, installedRing: 0, canPin: capture.widgetCanPin !== false },
     openAddOnStart: !!capture.openAddOnStart,
   };
   const promise = { rtype: 'promise' };
@@ -61,12 +61,15 @@ function fakeNativeBridge(capture) {
       }
       if (plugin === 'BudgetWidget') {
         const w = window.__native.widget;
-        if (method === 'getStatus') return Promise.resolve({ installed: w.installed, canPin: w.canPin });
+        if (method === 'getStatus') return Promise.resolve({ installed: w.installed, installedRing: w.installedRing, canPin: w.canPin });
         // Como si la persona aceptara la ventana de Android
         if (method === 'requestPin') {
           // widgetDecline: la persona cierra la ventana sin aceptar
-          if (w.canPin && !capture.widgetDecline) w.installed++;
-          return Promise.resolve({ installed: w.installed, canPin: w.canPin, requested: w.canPin });
+          if (w.canPin && !capture.widgetDecline) {
+            if (options && options.kind === 'ring') w.installedRing++;
+            else w.installed++;
+          }
+          return Promise.resolve({ installed: w.installed, installedRing: w.installedRing, canPin: w.canPin, requested: w.canPin });
         }
       }
       return Promise.resolve({});

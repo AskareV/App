@@ -51,9 +51,10 @@ public class BudgetWidgetPlugin extends Plugin {
     }
 
     /**
-     * Pide a Android que ponga el widget en la pantalla de inicio. Android muestra su propia
-     * ventana para confirmarlo; requested es false si el teléfono no lo permite (Android 7, o
-     * una pantalla de inicio que no lo admite), y entonces hay que ponerlo a mano.
+     * Pide a Android que ponga un widget en la pantalla de inicio: {kind: "ring"} el del anillo,
+     * si no el de «Para gastar». Android muestra su propia ventana para confirmarlo; requested es
+     * false si el teléfono no lo permite (Android 7, o una pantalla de inicio que no lo admite),
+     * y entonces hay que ponerlo a mano.
      */
     @PluginMethod
     public void requestPin(PluginCall call) {
@@ -62,7 +63,8 @@ public class BudgetWidgetPlugin extends Plugin {
             try {
                 AppWidgetManager manager = AppWidgetManager.getInstance(getContext());
                 if (manager != null && manager.isRequestPinAppWidgetSupported()) {
-                    requested = manager.requestPinAppWidget(new ComponentName(getContext(), BudgetWidget.class), null, null);
+                    Class<?> provider = "ring".equals(call.getString("kind")) ? RingWidget.class : BudgetWidget.class;
+                    requested = manager.requestPinAppWidget(new ComponentName(getContext(), provider), null, null);
                 }
             } catch (RuntimeException e) {
                 requested = false;
@@ -73,11 +75,15 @@ public class BudgetWidgetPlugin extends Plugin {
         call.resolve(result);
     }
 
-    /** {installed: cuántos hay puestos, canPin: si se puede pedir ponerlo desde la app} */
+    /**
+     * {installed: cuántos «Para gastar» hay puestos, installedRing: cuántos del anillo,
+     * canPin: si se puede pedir ponerlos desde la app}
+     */
     private JSObject status() {
         Context context = getContext();
         JSObject result = new JSObject();
-        result.put("installed", BudgetWidget.count(context));
+        result.put("installed", BudgetWidget.count(context, BudgetWidget.class));
+        result.put("installedRing", BudgetWidget.count(context, RingWidget.class));
         boolean canPin = false;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {

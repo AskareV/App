@@ -707,6 +707,14 @@
         </div>
         <div class="cc-go">›</div>
       </div>
+      <div class="capture-card" id="ring-card" onclick="pinWidget('ring')">
+        <div class="cc-icon">⭕</div>
+        <div class="cc-text">
+          <div class="cc-name">Widget «Anillo del mes»</div>
+          <div class="cc-desc" id="ring-summary">Cuadrado: lo gastado y lo que te queda</div>
+        </div>
+        <div class="cc-go">›</div>
+      </div>
       <div class="backup-note" id="widget-help" style="display:none"></div>
     </div>
     <div class="settings-title spaced">Copia de seguridad</div>
@@ -2666,19 +2674,24 @@ async function refreshWidgetStatus() {
   if (!Native) return;
   let st;
   try { st = await Native.BudgetWidget.getStatus(); } catch (e) { return; }
-  const installed = (st && st.installed) || 0;
+  const installed = (st && st.installed) || 0, ring = (st && st.installedRing) || 0;
+  const ON = '✓ Ya está en tu pantalla de inicio';
   document.getElementById('widget-card').classList.toggle('on', installed > 0);
-  document.getElementById('widget-summary').textContent = installed > 0
-    ? '✓ Ya está en tu pantalla de inicio' : 'Cuánto te queda este mes, sin abrir la app';
-  if (installed > 0) document.getElementById('widget-help').style.display = 'none';
+  document.getElementById('widget-summary').textContent = installed > 0 ? ON : 'Cuánto te queda este mes, sin abrir la app';
+  document.getElementById('ring-card').classList.toggle('on', ring > 0);
+  document.getElementById('ring-summary').textContent = ring > 0 ? ON : 'Cuadrado: lo gastado y lo que te queda';
+  // La explicación de cómo ponerlo a mano se va cuando ya está puesto el que se pidió
+  if ((lastPinKind === 'ring' ? ring : installed) > 0) document.getElementById('widget-help').style.display = 'none';
 }
-const WIDGET_BY_HAND = 'Mantén presionado un espacio vacío de la pantalla de inicio, toca «Widgets» y busca «Mis Finanzas».';
+let lastPinKind = null;
+const WIDGET_BY_HAND = 'Mantén presionado un espacio vacío de la pantalla de inicio, toca «Widgets» y busca «Mis Finanzas»: ahí están los dos.';
 // Android muestra su propia ventana para ponerlo. Si se cierra sin aceptar, algunos teléfonos
 // (Xiaomi, por ejemplo) ya no la vuelven a mostrar y no avisan, así que siempre se explica
 // también cómo ponerlo a mano; la explicación se va sola cuando el widget ya está puesto.
-async function pinWidget() {
+async function pinWidget(kind = 'budget') {
+  lastPinKind = kind;
   let res = null;
-  try { res = await Native.BudgetWidget.requestPin(); } catch (e) { /* se explica cómo ponerlo a mano */ }
+  try { res = await Native.BudgetWidget.requestPin({ kind }); } catch (e) { /* se explica cómo ponerlo a mano */ }
   const help = document.getElementById('widget-help');
   help.textContent = res && res.requested
     ? 'Si no aparece la ventana para ponerlo, o la cerraste, ponlo a mano: ' + WIDGET_BY_HAND.charAt(0).toLowerCase() + WIDGET_BY_HAND.slice(1) +
