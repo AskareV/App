@@ -93,6 +93,7 @@ public class BudgetWidget extends AppWidgetProvider {
             if (manager == null) return;
             int[] ids = manager.getAppWidgetIds(new ComponentName(context, BudgetWidget.class));
             if (ids != null && ids.length > 0) render(context, manager, ids);
+            else WidgetDiag.none(context, "budget");
         } catch (RuntimeException e) {
             Log.w(TAG, "No se pudo actualizar el widget", e);
         }
@@ -123,16 +124,19 @@ public class BudgetWidget extends AppWidgetProvider {
                 sizes.put(new SizeF(0, 0), compact);
                 sizes.put(new SizeF(0, fullHeight), full);
                 manager.updateAppWidget(ids, new RemoteViews(sizes));
+                WidgetDiag.ok(context, "budget", ids.length);
             } else {
                 for (int id : ids) {
                     // En vertical, el alto del widget es el máximo que informa la pantalla de inicio
                     int height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
                     manager.updateAppWidget(id, height > 0 && height < fullHeight ? compact : full);
                 }
+                WidgetDiag.ok(context, "budget", ids.length);
             }
         } catch (Throwable e) {
             // Nunca debe cerrar la app: a lo sumo el widget queda como estaba
             Log.w(TAG, "No se pudo dibujar el widget", e);
+            WidgetDiag.error(context, "budget", e);
         }
     }
 

@@ -717,6 +717,8 @@
         <div class="cc-go">›</div>
       </div>
       <div class="backup-note" id="widget-help" style="display:none"></div>
+      <!-- Detalle técnico: qué pasó la última vez que se dibujó cada widget -->
+      <div class="backup-note" id="widget-diag" style="display:none;font:11px/1.4 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text"></div>
     </div>
     <div class="settings-title spaced">Copia de seguridad</div>
     <div class="backup-row">
@@ -2696,6 +2698,10 @@ async function refreshWidgetStatus() {
   document.getElementById('widget-summary').textContent = installed > 0 ? ON : 'Cuánto te queda este mes, sin abrir la app';
   document.getElementById('ring-card').classList.toggle('on', ring > 0);
   document.getElementById('ring-summary').textContent = ring > 0 ? ON : 'Cuadrado: lo gastado y lo que te queda';
+  const diag = [['Rectangular', st && st.diagBudget], ['Anillo', st && st.diagRing]].filter(d => d[1]).map(d => d[0] + ': ' + d[1]).join('\n');
+  const diagEl = document.getElementById('widget-diag');
+  diagEl.textContent = diag ? 'Detalle técnico\n' + diag : '';
+  diagEl.style.display = diag ? '' : 'none';
   // La explicación de cómo ponerlo a mano se va cuando ya está puesto el que se pidió
   if ((lastPinKind === 'ring' ? ring : installed) > 0) document.getElementById('widget-help').style.display = 'none';
 }

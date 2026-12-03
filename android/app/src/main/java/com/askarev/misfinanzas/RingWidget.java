@@ -29,12 +29,12 @@ public class RingWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        render(context, manager, ids);
+        render(context, manager, ids, true);
     }
 
     @Override
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
-        render(context, manager, new int[] { id });
+        render(context, manager, new int[] { id }, false);
     }
 
     /** Lo llama BudgetWidget.refreshAll(), ya en el hilo principal. */
@@ -43,30 +43,37 @@ public class RingWidget extends AppWidgetProvider {
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
             if (manager == null) return;
             int[] ids = manager.getAppWidgetIds(new ComponentName(context, RingWidget.class));
-            if (ids != null && ids.length > 0) render(context, manager, ids);
+            if (ids != null && ids.length > 0) render(context, manager, ids, true);
+            else WidgetDiag.none(context, "ring");
         } catch (RuntimeException e) {
             Log.w(TAG, "No se pudo actualizar el widget del anillo", e);
         }
     }
 
     /**
-     * Solo se manda de nuevo si cambió lo que muestra: algunas pantallas de inicio avisan de un
-     * «cambio de tamaño» cada vez que reciben el widget, y no hace falta repetirlo.
+     * Cuando la pantalla de inicio avisa de un «cambio de tamaño» solo se manda si cambió lo que
+     * muestra: algunas lo avisan cada vez que reciben el widget, y no hace falta repetirlo.
      */
-    private static void render(Context context, AppWidgetManager manager, int[] ids) {
+    /** always: mandarlo aunque no haya cambiado (si no, solo si cambió lo que muestra). */
+    private static void render(Context context, AppWidgetManager manager, int[] ids, boolean always) {
         try {
             RingFace face = RingFace.of(BudgetWidget.currentModel(context));
+            int sent = 0;
             for (int id : ids) {
                 String key = face.state + "|" + face.label + "|" + face.amount + "|" + face.sub + "|" + face.spent + "|" + face.fixed + "|" + face.pending;
                 synchronized (lastDrawn) {
-                    if (key.equals(lastDrawn.get(id))) continue;
+                    if (!always && key.equals(lastDrawn.get(id))) continue;
                     lastDrawn.put(id, key);
                 }
                 manager.updateAppWidget(id, views(context, face));
+                sent++;
             }
+            if (sent > 0) WidgetDiag.ok(context, "ring", sent);
+            else WidgetDiag.skipped(context, "ring");
         } catch (Throwable e) {
             // Nunca debe cerrar la app: a lo sumo el widget queda como estaba
             Log.w(TAG, "No se pudo dibujar el widget del anillo", e);
+            WidgetDiag.error(context, "ring", e);
             synchronized (lastDrawn) {
                 lastDrawn.clear();
             }

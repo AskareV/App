@@ -68,7 +68,7 @@ function fakeNativeBridge(capture) {
       }
       if (plugin === 'BudgetWidget') {
         const w = window.__native.widget;
-        if (method === 'getStatus') return Promise.resolve({ installed: w.installed, installedRing: w.installedRing, canPin: w.canPin });
+        if (method === 'getStatus') return Promise.resolve({ installed: w.installed, installedRing: w.installedRing, canPin: w.canPin, ...(capture.widgetDiag || {}) });
         // Como si la persona aceptara la ventana de Android
         if (method === 'requestPin') {
           // widgetDecline: la persona cierra la ventana sin aceptar

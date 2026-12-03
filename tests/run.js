@@ -1351,6 +1351,15 @@ async function main() {
     assert.strictEqual(await page.textContent('#widget-summary'), 'Cuánto te queda este mes, sin abrir la app');
   });
 
+  await test('widget: en ⚙ se ve qué pasó la última vez que se dibujó', async (open) => {
+    const { page } = await open({ native: { widgetDiag: { diagBudget: '03/12 11:30:00 · enviado a 1 widget', diagRing: '03/12 11:30:00 · ERROR java.lang.IllegalStateException: prueba' } } });
+    await page.click('#gear-btn');
+    await page.waitForSelector('#widget-diag', { state: 'visible' });
+    const text = await page.textContent('#widget-diag');
+    assert.match(text, /Rectangular: 03\/12 11:30:00 · enviado a 1 widget/);
+    assert.match(text, /Anillo: .*IllegalStateException: prueba/);
+  });
+
   await test('widget: el del anillo se pide aparte y se marca cuando está puesto', async (open) => {
     const { page } = await open({ native: true });
     await page.click('#gear-btn');

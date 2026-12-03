@@ -84,6 +84,9 @@ public class BudgetWidgetPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("installed", BudgetWidget.count(context, BudgetWidget.class));
         result.put("installedRing", BudgetWidget.count(context, RingWidget.class));
+        // Detalle técnico: qué pasó la última vez que se dibujó cada uno (WidgetDiag)
+        result.put("diagBudget", WidgetDiag.read(context, "budget"));
+        result.put("diagRing", WidgetDiag.read(context, "ring"));
         boolean canPin = false;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
