@@ -1455,6 +1455,70 @@ async function main() {
     assert.strictEqual(await page.textContent('#topbar-sub'), 'Cada mes: +Bs. 2.880,57 · −Bs. 120,00');
   });
 
+  // Octubre: sueldo 2.000 y un extra de 500 → 10 % = 250
+  const ingresosOctubre = [mk(21, '2026-10-01', 2000, 'Sueldos', 'Sueldo'), mk(22, '2026-10-20', 500, 'Otros', 'Trabajo extra')];
+
+  await test('diezmo fijo por porcentaje: se calcula con lo que ganaste el mes anterior', async (open) => {
+    const { page } = await open({ seed: { 'ingresos-app-v1': ingresosOctubre } });
+    await goMode(page, 'fijos');
+    await page.click('#fixed-content [data-add="gastos"]');
+    // La opción solo aparece con la categoría Diezmo
+    assert.strictEqual(await page.isVisible('#fx-mode-field'), false);
+    await page.click('#fx-cats .chip:has-text("Diezmo")');
+    assert.strictEqual(await page.isVisible('#fx-mode-field'), true);
+    await page.click('#fx-mode .chip:has-text("% de lo que ganaste")');
+    assert.strictEqual(await page.textContent('#fx-amount-label'), 'Porcentaje');
+    assert.strictEqual(await page.textContent('#fx-amount-prefix'), '%');
+    await page.fill('#fx-name', 'Diezmo');
+    await page.fill('#fx-amount', '10');
+    await page.fill('#fx-day', '5');
+    assert.match(await page.textContent('#fx-note'), /Este mes: 10 % de lo que ganaste en octubre \(Bs\. 2\.500,00\) = Bs\. 250,00/);
+    await page.click('#fx-save');
+    await expectToast(page, /Gasto fijo guardado · anotado en noviembre/);
+    const g = (await stored(page, 'gastos-app-v1'))[0];
+    assert.deepStrictEqual([g.amount, g.cat, g.date, g.fixedMonth], [250, 'Diezmo', '2026-11-05T12:00:00', '2026-11']);
+    const f = (await stored(page, 'fijos-app-v1'))[0];
+    assert.deepStrictEqual([f.byPct, f.amounts], [true, [{ from: '2026-11', amount: 10 }]]);
+    const text = (await page.innerText('#fixed-content')).replace(/\s+/g, ' ');
+    assert.match(text, /Diezmo Diezmo día 5 10 % de lo que ganaste en octubre Bs\. 250,00/);
+    // Más de 100 % no vale
+    await page.click('#fixed-content .fx-card');
+    await page.fill('#fx-amount', '150');
+    await page.click('#fx-save');
+    await expectToast(page, /no puede pasar de 100/);
+  });
+
+  await test('diezmo fijo por porcentaje: si anotas otro ingreso del mes anterior, se ajusta', async (open) => {
+    const seed = {
+      'ingresos-app-v1': [ingresosOctubre[0]],
+      'fijos-app-v1': [{ ...fijo(9, 'gastos', 'Diezmo', 'Diezmo', 5, '2026-11', [['2026-11', 10]], '2026-11'), byPct: true }],
+      'gastos-app-v1': [{ ...mk(30, '2026-11-05', 200, 'Diezmo', 'Diezmo'), fixedId: 9, fixedMonth: '2026-11', fixedAuto: true, fixedCalc: 200 }],
+    };
+    const { page } = await open({ seed });
+    await page.evaluate((extra) => {
+      const list = JSON.parse(localStorage.getItem('ingresos-app-v1'));
+      list.unshift(extra);
+      localStorage.setItem('ingresos-app-v1', JSON.stringify(list));
+    }, ingresosOctubre[1]);
+    await page.reload();
+    assert.strictEqual((await stored(page, 'gastos-app-v1'))[0].amount, 250);
+  });
+
+  await test('diezmo fijo por porcentaje: si lo cambiaste a mano, no se toca', async (open) => {
+    const seed = {
+      'ingresos-app-v1': ingresosOctubre,
+      'fijos-app-v1': [{ ...fijo(9, 'gastos', 'Diezmo', 'Diezmo', 5, '2026-11', [['2026-11', 10]], '2026-11'), byPct: true }],
+      'gastos-app-v1': [{ ...mk(30, '2026-11-05', 300, 'Diezmo', 'Diezmo'), fixedId: 9, fixedMonth: '2026-11', fixedAuto: true, fixedCalc: 200 }],
+    };
+    const { page } = await open({ seed });
+    assert.strictEqual((await stored(page, 'gastos-app-v1'))[0].amount, 300);
+  });
+
+  await test('diezmo fijo por porcentaje: sin ingresos el mes anterior no se anota', async (open) => {
+    const { page } = await open({ seed: { 'fijos-app-v1': [{ ...fijo(9, 'gastos', 'Diezmo', 'Diezmo', 5, '2026-11', [['2026-11', 10]]), byPct: true }] } });
+    assert.strictEqual(await stored(page, 'gastos-app-v1'), null);
+  });
+
   console.log('Préstamos');
 
   // Un préstamo de 500 a Juan (y un gasto normal de 100) en noviembre

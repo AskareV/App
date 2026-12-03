@@ -770,9 +770,9 @@
       </div>
       <div class="row2">
         <div class="field">
-          <label>Monto al mes</label>
+          <label id="fx-amount-label">Monto al mes</label>
           <div class="amount-wrap">
-            <span class="prefix">Bs.</span>
+            <span class="prefix" id="fx-amount-prefix">Bs.</span>
             <input type="number" id="fx-amount" placeholder="0.00" inputmode="decimal" min="0" step="0.01">
           </div>
         </div>
@@ -784,6 +784,11 @@
       <div class="field">
         <label id="fx-cat-label">Categoría</label>
         <div class="cat-chips" id="fx-cats" style="margin-bottom:0"></div>
+      </div>
+      <!-- Solo para el diezmo: monto fijo, o un % de lo que ganaste el mes anterior -->
+      <div class="field" id="fx-mode-field" style="display:none">
+        <label>¿Cuánto?</label>
+        <div class="fx-opts" id="fx-mode"></div>
       </div>
       <div class="field" id="fx-from-field">
         <label id="fx-from-label">Empieza</label>
@@ -1678,7 +1683,7 @@ function updateAll(){
   }
   if(currentModeKey==='fijos'){
     const fixed=readFixed(), cur=monthKeyOf(new Date());
-    const sum=k=>fixed.filter(f=>f.kind===k&&f.start<=cur&&!(k==='gastos'&&f.cat===TITHE_CAT)).reduce((s,f)=>s+amountFor(f,cur),0);
+    const sum=k=>fixed.filter(f=>f.kind===k&&f.start<=cur&&!(k==='gastos'&&f.cat===TITHE_CAT)).reduce((s,f)=>s+fixedMoney(f,cur),0);
     sub.textContent=fixed.length?`Cada mes: +${fmtMoney(sum('ingresos'))} · −${fmtMoney(sum('gastos'))}`:'Lo que se repite cada mes';
     return;
   }
@@ -2226,12 +2231,28 @@ function monthName(key) {
 // Día del fijo en ese mes: el 31 pasa a ser el último día en los meses más cortos
 function fixedDay(key, day) { const [y, m] = key.split('-').map(Number); return Math.min(day, new Date(y, m, 0).getDate()); }
 function fixedDateISO(key, day) { const [y, m] = key.split('-').map(Number); return ymd(new Date(y, m - 1, fixedDay(key, day))); }
-// Monto que vale en ese mes (si cambió, por ejemplo un aumento de sueldo)
+// Monto que vale en ese mes (si cambió, por ejemplo un aumento de sueldo). En un fijo por
+// porcentaje (byPct, el diezmo) es el porcentaje, no bolivianos: ver fixedMoney()
 function amountFor(f, key) {
   let a = f.amounts[0].amount;
   for (const x of f.amounts) if (x.from <= key) a = x.amount;
   return a;
 }
+// Lo que ganaste en un mes (sin préstamos ni lo que falta revisar)
+function incomeOfMonth(key) {
+  const [y, m] = key.split('-').map(Number);
+  return round2(readList(DATA_KEYS.ingresos).filter(e => {
+    const d = new Date(e.date);
+    return d.getFullYear() === y && d.getMonth() === m - 1 && !isLoanFlow(e) && !e.pending;
+  }).reduce((s, e) => s + e.amount, 0));
+}
+// Bolivianos que vale el fijo ese mes. Por porcentaje: ese % de lo que ganaste el mes anterior
+// (así, si ese mes ganaste algo extra, el diezmo lo incluye)
+function fixedMoney(f, key) {
+  const a = amountFor(f, key);
+  return f.byPct ? round2(incomeOfMonth(addMonths(key, -1)) * a / 100) : a;
+}
+function fmtPct(p) { return String(p).replace('.', ',') + ' %'; }
 
 // Anota los fijos que ya tocan y todavía no están, también los de meses en que la app no se
 // abrió. Cada mes se procesa una sola vez: si borras el de un mes, no vuelve a aparecer.
@@ -2241,28 +2262,40 @@ function runFixed() {
   if (!fixed.length) return 0;
   const now = new Date(), cur = monthKeyOf(now), today = now.getDate();
   const lists = { gastos: readList(DATA_KEYS.gastos), ingresos: readList(DATA_KEYS.ingresos) };
-  let created = 0, changed = false;
+  let created = 0, changed = false, updated = false;
   for (const f of fixed) {
     const list = lists[f.kind];
     if (!list) continue;
     let m = f.upTo ? addMonths(f.upTo, 1) : f.start;
     while (m <= cur) {
       if (m === cur && today < fixedDay(m, f.day)) break; // este mes todavía no toca
-      if (!list.some(e => e.fixedId === f.id && e.fixedMonth === m)) {
-        list.unshift({
-          id: newEntryId(list), amount: amountFor(f, m), detail: f.name, cat: f.cat,
+      const amount = fixedMoney(f, m);
+      // Un diezmo por porcentaje de un mes sin ingresos no se anota (sería 0)
+      if (amount > 0 && !list.some(e => e.fixedId === f.id && e.fixedMonth === m)) {
+        const e = {
+          id: newEntryId(list), amount, detail: f.name, cat: f.cat,
           date: fixedDateISO(m, f.day) + 'T12:00:00', fixedId: f.id, fixedMonth: m, fixedAuto: true,
-        });
+        };
+        // Lo calculado, para saber después si lo cambiaste a mano
+        if (f.byPct) e.fixedCalc = amount;
+        list.unshift(e);
         created++;
       }
       f.upTo = m;
       changed = true;
       m = addMonths(m, 1);
     }
+    // Por porcentaje: si después anotaste más ingresos del mes anterior, el de este mes se
+    // ajusta (solo si no lo cambiaste a mano)
+    if (f.byPct) {
+      const e = list.find(x => x.fixedId === f.id && x.fixedMonth === cur && x.fixedAuto && x.fixedCalc === x.amount);
+      const amount = e ? fixedMoney(f, cur) : 0;
+      if (e && amount > 0 && amount !== e.amount) { e.amount = amount; e.fixedCalc = amount; changed = true; updated = true; }
+    }
   }
   if (changed) {
     saveFixedList(fixed);
-    if (created) {
+    if (created || updated) {
       localStorage.setItem(DATA_KEYS.gastos, JSON.stringify(lists.gastos));
       localStorage.setItem(DATA_KEYS.ingresos, JSON.stringify(lists.ingresos));
     }
@@ -2282,12 +2315,13 @@ function planFixed(existing, incoming) {
     if (!Number.isInteger(day) || day < 1 || day > 31 || !MONTH_KEY_RE.test(String(f.start))) continue;
     const amounts = (Array.isArray(f.amounts) ? f.amounts : [])
       .map(a => ({ from: String(a && a.from), amount: Number(a && a.amount) }))
-      .filter(a => MONTH_KEY_RE.test(a.from) && Number.isFinite(a.amount) && a.amount > 0)
+      .filter(a => MONTH_KEY_RE.test(a.from) && Number.isFinite(a.amount) && a.amount > 0 && (f.byPct !== true || a.amount <= 100))
       .sort((a, b) => a.from.localeCompare(b.from));
     if (!amounts.length) continue;
     out.push({
       id: f.id, kind: f.kind, name: f.name.trim().slice(0, 80), cat: String(f.cat || (f.kind === 'gastos' ? 'Otro' : 'Otros')).slice(0, 60),
       day, start: String(f.start), amounts, upTo: MONTH_KEY_RE.test(String(f.upTo)) ? String(f.upTo) : null,
+      ...(f.byPct === true ? { byPct: true } : {}),
     });
     ids.add(f.id);
   }
@@ -2300,7 +2334,7 @@ function renderFixed() {
   const fixed = readFixed();
   const cur = monthKeyOf(new Date());
   const monthly = (k, tithe) => fixed.filter(f => f.kind === k && f.start <= cur && (k !== 'gastos' || (f.cat === TITHE_CAT) === tithe))
-    .reduce((s, f) => s + amountFor(f, cur), 0);
+    .reduce((s, f) => s + fixedMoney(f, cur), 0);
   const inc = monthly('ingresos'), out = monthly('gastos', false), titheOut = monthly('gastos', true);
   const left = inc - out - titheOut;
   const lists = { gastos: readList(DATA_KEYS.gastos), ingresos: readList(DATA_KEYS.ingresos) };
@@ -2320,6 +2354,7 @@ function renderFixed() {
     const meta = MODES[kind].cats[f.cat] || { icon: '📌', bg: '#181818' };
     // Un cambio de monto ya programado (no el monto con el que empieza)
     const next = f.start <= cur ? f.amounts.find(x => x.from > cur) : null;
+    const pctNote = f.byPct ? `${fmtPct(amountFor(f, cur))} de lo que ganaste en ${monthName(addMonths(cur, -1))}` : '';
     const entry = list.find(e => e.fixedId === f.id && e.fixedMonth === cur);
     let state;
     if (f.start > cur) state = `Empieza en ${monthName(f.start)}`;
@@ -2332,9 +2367,10 @@ function renderFixed() {
         <div class="item-info">
           <div class="item-detail" title="${esc(f.name)}">${esc(f.name)}</div>
           <div class="item-meta"><span class="item-cat">${esc(f.cat)}</span><div class="item-dot"></div><span class="item-date">día ${f.day}</span></div>
-          ${next ? `<div class="fx-hist">Desde ${monthName(next.from)}: ${fmtMoney(next.amount)}</div>` : ''}
+          ${pctNote ? `<div class="fx-hist">${esc(pctNote)}</div>` : ''}
+          ${next ? `<div class="fx-hist">Desde ${monthName(next.from)}: ${f.byPct ? fmtPct(next.amount) : fmtMoney(next.amount)}</div>` : ''}
         </div>
-        <div class="item-amount" style="color:${kind === 'ingresos' ? '#6fcf8a' : '#f5c842'}">${fmtMoney(amountFor(f, cur))}</div>
+        <div class="item-amount" style="color:${kind === 'ingresos' ? '#6fcf8a' : '#f5c842'}">${fmtMoney(fixedMoney(f, cur))}</div>
       </div>
       <div class="fx-state">${state}</div>
     </div>`;
@@ -2358,7 +2394,7 @@ document.getElementById('fixed-content').addEventListener('click', ev => {
 });
 
 // ── Crear o editar un fijo ──
-let fixedEditing = null, fixedSheetKind = 'gastos', fixedCat = null, fixedFrom = 'cur';
+let fixedEditing = null, fixedSheetKind = 'gastos', fixedCat = null, fixedFrom = 'cur', fixedByPct = false;
 function fixedCats(kind) { return Object.keys(MODES[kind].cats).filter(c => c !== LOAN_CAT && c !== REPAY_CAT); }
 function openFixedSheet(id, kindForNew) {
   const f = id != null ? readFixed().find(x => x.id === id) : null;
@@ -2368,6 +2404,7 @@ function openFixedSheet(id, kindForNew) {
   fixedSheetKind = kind;
   fixedCat = f ? f.cat : MODES[kind].defaultCat;
   fixedFrom = 'cur';
+  fixedByPct = !!(f && f.byPct);
   document.getElementById('fixed-sheet-title').textContent = (f ? 'Editar ' : 'Nuevo ') + (kind === 'gastos' ? 'gasto fijo' : 'ingreso fijo');
   const name = document.getElementById('fx-name');
   name.value = f ? f.name : '';
@@ -2384,8 +2421,17 @@ function openFixedSheet(id, kindForNew) {
 }
 function closeFixedSheet() { document.getElementById('fixed-sheet').classList.remove('show'); fixedEditing = null; }
 // El monto cambió respecto al que vale este mes (solo al editar)
+// Solo se puede elegir porcentaje con la categoría Diezmo
+function fixedPctOn() { return fixedByPct && fixedSheetKind === 'gastos' && fixedCat === TITHE_CAT; }
+// Se cambió entre monto fijo y porcentaje (solo al editar)
+function fixedModeChanged() {
+  if (fixedEditing == null) return false;
+  const f = readFixed().find(x => x.id === fixedEditing);
+  return !!f && !!f.byPct !== fixedPctOn();
+}
 function fixedAmountChanged() {
   if (fixedEditing == null) return false;
+  if (fixedModeChanged()) return true;
   const f = readFixed().find(x => x.id === fixedEditing);
   const amount = parseFloat(document.getElementById('fx-amount').value);
   return !!f && Number.isFinite(amount) && Math.abs(amount - amountFor(f, monthKeyOf(new Date()))) >= 0.005;
@@ -2394,6 +2440,13 @@ function renderFixedSheetParts() {
   const kind = fixedSheetKind, cur = monthKeyOf(new Date()), next = addMonths(cur, 1);
   document.getElementById('fx-cats').innerHTML = fixedCats(kind).map(c =>
     `<div class="chip${c === fixedCat ? ' active' : ''}" data-cat="${esc(c)}">${MODES[kind].cats[c].icon} ${esc(c)}</div>`).join('');
+  const tithe = kind === 'gastos' && fixedCat === TITHE_CAT, pct = fixedPctOn();
+  document.getElementById('fx-mode-field').style.display = tithe ? '' : 'none';
+  document.getElementById('fx-mode').innerHTML = [[false, 'Monto fijo'], [true, '% de lo que ganaste el mes anterior']]
+    .map(([v, l]) => `<div class="chip${pct === v ? ' active' : ''}" data-pct="${v}">${esc(l)}</div>`).join('');
+  document.getElementById('fx-amount-label').textContent = pct ? 'Porcentaje' : 'Monto al mes';
+  document.getElementById('fx-amount-prefix').textContent = pct ? '%' : 'Bs.';
+  document.getElementById('fx-amount').placeholder = pct ? '10' : '0.00';
   const editing = fixedEditing != null;
   const changed = fixedAmountChanged();
   const showFrom = !editing || changed;
@@ -2408,24 +2461,38 @@ function renderFixedSheetParts() {
     ? `Los meses anteriores no cambian. El de ${monthName(cur)}, si ya se anotó, pasa al nuevo monto.`
     : `Los meses anteriores y ${monthName(cur)} no cambian.`;
   else note = 'Los cambios valen para los meses que vienen; los ya anotados no cambian.';
+  if (pct) {
+    // Cuánto sería este mes, con lo que ganaste el mes anterior
+    const p = parseFloat(document.getElementById('fx-amount').value), prev = addMonths(cur, -1), base = incomeOfMonth(prev);
+    note = (Number.isFinite(p) && p > 0
+      ? `Este mes: ${fmtPct(p)} de lo que ganaste en ${monthName(prev)} (${fmtMoney(base)}) = ${fmtMoney(round2(base * p / 100))}. `
+      : `Se calcula cada mes con lo que ganaste el mes anterior (en ${monthName(prev)}: ${fmtMoney(base)}). `)
+      + 'Si después anotas más ingresos de ese mes, se ajusta solo. ' + note;
+  }
   document.getElementById('fx-note').textContent = note;
 }
 document.getElementById('fx-cats').addEventListener('click', ev => {
   const chip = ev.target.closest('.chip');
   if (chip) { fixedCat = chip.dataset.cat; renderFixedSheetParts(); }
 });
+document.getElementById('fx-mode').addEventListener('click', ev => {
+  const chip = ev.target.closest('.chip');
+  if (chip) { fixedByPct = chip.dataset.pct === 'true'; renderFixedSheetParts(); }
+});
 document.getElementById('fx-from').addEventListener('click', ev => {
   const chip = ev.target.closest('.chip');
   if (chip) { fixedFrom = chip.dataset.from; renderFixedSheetParts(); }
 });
-document.getElementById('fx-amount').addEventListener('input', () => { if (fixedEditing != null) renderFixedSheetParts(); });
+document.getElementById('fx-amount').addEventListener('input', () => { if (fixedEditing != null || fixedPctOn()) renderFixedSheetParts(); });
 
 function saveFixed() {
   const name = document.getElementById('fx-name').value.trim();
   const amount = Math.round(parseFloat(document.getElementById('fx-amount').value) * 100) / 100;
   const day = Number(document.getElementById('fx-day').value);
   if (!name) { toast('⚠ Ponle un nombre'); return; }
-  if (!(amount > 0)) { toast('⚠ Ingresa un monto válido'); return; }
+  const pct = fixedPctOn();
+  if (!(amount > 0)) { toast(pct ? '⚠ Ingresa un porcentaje válido' : '⚠ Ingresa un monto válido'); return; }
+  if (pct && amount > 100) { toast('⚠ El porcentaje no puede pasar de 100'); return; }
   if (!Number.isInteger(day) || day < 1 || day > 31) { toast('⚠ El día debe ser del 1 al 31'); return; }
   const cur = monthKeyOf(new Date()), from = fixedFrom === 'next' ? addMonths(cur, 1) : cur;
   const fixed = readFixed();
@@ -2433,26 +2500,36 @@ function saveFixed() {
   let msg;
   if (fixedEditing == null) {
     const f = { id: Date.now(), kind: fixedSheetKind, name, cat: fixedCat, day, start: from, amounts: [{ from, amount }], upTo: null };
+    if (pct) f.byPct = true;
     saveFixedList(fixed.concat([f]));
     const created = runFixed();
     msg = `✓ ${noun} guardado · ` + (created ? `anotado en ${monthName(cur)}` : `se anota el ${fixedDay(from, day)} de ${monthName(from)}`);
   } else {
     const f = fixed.find(x => x.id === fixedEditing);
     if (!f) { closeFixedSheet(); return; }
-    const changed = fixedAmountChanged();
+    const changed = fixedAmountChanged(), modeChanged = fixedModeChanged();
     f.name = name; f.cat = fixedCat; f.day = day;
     if (changed) {
-      // El nuevo monto vale desde ese mes; los cambios que estaban programados después se reemplazan
-      f.amounts = f.amounts.filter(x => x.from < from).concat([{ from, amount }]).sort((a, b) => a.from.localeCompare(b.from));
+      // El nuevo monto vale desde ese mes; los cambios que estaban programados después se reemplazan.
+      // Si se pasó de monto a porcentaje (o al revés), lo anterior ya no sirve: queda solo el nuevo
+      f.amounts = modeChanged
+        ? [{ from: f.start < from ? f.start : from, amount }]
+        : f.amounts.filter(x => x.from < from).concat([{ from, amount }]).sort((a, b) => a.from.localeCompare(b.from));
+      if (pct) f.byPct = true; else delete f.byPct;
       if (from === cur) {
         const list = readList(DATA_KEYS[f.kind]);
         const e = list.find(x => x.fixedId === f.id && x.fixedMonth === cur && x.fixedAuto);
-        if (e) { e.amount = amount; localStorage.setItem(DATA_KEYS[f.kind], JSON.stringify(list)); }
+        const money = fixedMoney(f, cur);
+        if (e && money > 0) {
+          e.amount = money;
+          if (pct) e.fixedCalc = money; else delete e.fixedCalc;
+          localStorage.setItem(DATA_KEYS[f.kind], JSON.stringify(list));
+        }
       }
     }
     saveFixedList(fixed);
     runFixed();
-    msg = '✓ Cambios guardados' + (changed ? ` · ${fmtMoney(amount)} desde ${monthName(from)}` : '');
+    msg = '✓ Cambios guardados' + (changed ? ` · ${pct ? fmtPct(amount) : fmtMoney(amount)} desde ${monthName(from)}` : '');
   }
   closeFixedSheet();
   refreshAfterDataChange();
@@ -2485,7 +2562,8 @@ function matchFixed(e, kind, fixed, lists) {
       if (m < f.start) continue;
       const due = new Date(fixedDateISO(m, f.day) + 'T12:00:00');
       const days = Math.abs(when - due) / 86400000;
-      const expected = amountFor(f, m);
+      const expected = fixedMoney(f, m);
+      if (!(expected > 0)) continue;
       const diff = Math.abs(e.amount - expected) / expected;
       if (days > FIXED_DAYS_WINDOW || diff > FIXED_AMOUNT_TOLERANCE) continue;
       // Si ese mes ya tiene un movimiento real (no el anotado solo), no es este
@@ -2506,7 +2584,7 @@ function fixedCardHtml(kind, e, match) {
       <span class="rv-meta">${fmtDate(e.date)}${e.auto && e.auto.app ? ' · ' + esc(e.auto.app) : ''}</span>
     </div>
     ${e.auto && e.auto.text ? `<div class="rv-raw">${esc(e.auto.text)}</div>` : ''}
-    <div class="rv-pair-note">Ya lo tienes como fijo (${fmtMoney(amountFor(f, m))}, día ${f.day}). Si es el mismo, se queda con este monto real y no se cuenta dos veces.</div>
+    <div class="rv-pair-note">Ya lo tienes como fijo (${fmtMoney(fixedMoney(f, m))}, día ${f.day}). Si es el mismo, se queda con este monto real y no se cuenta dos veces.</div>
     <div class="btn-row">
       <button class="btn-secondary show rv-notfixed">No, es otro</button>
       <button class="btn-primary rv-isfixed">Sí, es ese</button>
@@ -2549,8 +2627,8 @@ function monthBudget(key, { projected = false } = {}) {
       if (f.start > key || (f.upTo && f.upTo >= key)) continue; // no empezó, o este mes ya se procesó
       const list = f.kind === 'ingresos' ? ingresos : gastos;
       if (list.some(e => e.fixedId === f.id && e.fixedMonth === key)) continue; // ya está anotado
-      if (f.kind === 'ingresos') incomeToCome += amountFor(f, key);
-      else if (f.cat !== TITHE_CAT) fixedToCome += amountFor(f, key);
+      if (f.kind === 'ingresos') incomeToCome += fixedMoney(f, key);
+      else if (f.cat !== TITHE_CAT) fixedToCome += fixedMoney(f, key);
     }
   }
   const pct = Number.isFinite(Number(pcts.gastos)) ? Number(pcts.gastos) : 70;
