@@ -26,10 +26,13 @@ final class NoticeAmount {
         this.amount = amount;
     }
 
+    // Ojo: en Android (ICU) un grupo de caracteres que empieza con dos puntos se lee como una
+    // propiedad ("[:nombre:]") y la expresión no se puede armar: la app se cerraba al leer el
+    // primer aviso. Por eso los dos puntos nunca van primeros: "[.:-]".
     private static final String AMOUNT_TOKEN = "(\\d[\\d.,]*\\d|\\d)";
     /** "Bs 50", "Bs. 50,00", "BOB 50"; no vale si lo que sigue parece una fecha u hora. */
     private static final Pattern AMOUNT_BEFORE = Pattern.compile(
-        "(?<![a-z0-9])(?:bs|bob)\\.?\\s*[:.-]?\\s*" + AMOUNT_TOKEN + "(?![\\d/:]|-\\d)"
+        "(?<![a-z0-9])(?:bs|bob)\\.?\\s*[.:-]?\\s*" + AMOUNT_TOKEN + "(?![\\d/:]|-\\d)"
     );
     /** "50 Bs", "50,00 bolivianos". */
     private static final Pattern AMOUNT_AFTER = Pattern.compile(
@@ -38,7 +41,7 @@ final class NoticeAmount {
     /** Números que no son el monto pagado: saldos, números de operación, cuentas… */
     private static final Pattern NOT_THE_AMOUNT = Pattern.compile(
         "(?<![a-z])(?:saldo|disponible|nro|n°|nº|num|numero|operacion|codigo|cod|cuenta|cta|ref|referencia|comprobante|transaccion|tarjeta|celular|telefono|nit)" +
-        "(?:[^a-z0-9]+(?:es|de|actual|disponible|total|final|en|su|tu|cuenta)){0,3}[^a-z0-9]*(?:(?:bs|bob)\\.?\\s*[:.-]?\\s*)?$"
+        "(?:[^a-z0-9]+(?:es|de|actual|disponible|total|final|en|su|tu|cuenta)){0,3}[^a-z0-9]*(?:(?:bs|bob)\\.?\\s*[.:-]?\\s*)?$"
     );
     private static final Pattern MONEY_OUT = Pattern.compile(
         "(?<![a-z])(?:pagaste|transferiste|enviaste|compraste|retiraste|debito|debitado|debitada|debitamos|debitaron|compra|retiro|cargo|tu transferencia)(?![a-z])"

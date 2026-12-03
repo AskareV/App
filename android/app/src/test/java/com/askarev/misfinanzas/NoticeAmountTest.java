@@ -48,6 +48,25 @@ public class NoticeAmountTest {
         assertEquals("cantidad de casos leídos", 38, checked);
     }
 
+    /**
+     * Android arma las expresiones con ICU, que lee un grupo que empieza con dos puntos como una
+     * propiedad ("[:nombre:]") y falla; en la computadora, con Java, funciona. Que no haya ninguno.
+     */
+    @Test
+    public void noCharacterClassStartsWithAColon() throws IOException {
+        File dir = findCases().getParentFile().getParentFile();
+        File src = new File(dir, "android/app/src/main/java/com/askarev/misfinanzas");
+        File[] files = src.listFiles((d, name) -> name.endsWith(".java"));
+        assertNotNull(files);
+        for (File f : files) {
+            for (String line : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
+                String t = line.trim();
+                if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) continue;
+                assertEquals("«[:» en " + f.getName() + ": " + t, -1, t.indexOf("[:"));
+            }
+        }
+    }
+
     @Test
     public void parsesNumberFormats() {
         assertEquals(1234.5, NoticeAmount.parseMoney("1.234,50"), 0.0001);
