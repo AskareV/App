@@ -1372,6 +1372,24 @@ async function main() {
     assert.match(await page.textContent('#widget-help'), /Mantén presionado un espacio vacío de la pantalla de inicio, toca «Widgets»/);
   });
 
+  await test('si la app se cerró por un error, al abrirla lo muestra para compartirlo', async (open) => {
+    const crash = 'Error en el hilo «main»:\njava.lang.IllegalStateException: prueba';
+    const { page } = await open({ native: { lastCrash: crash } });
+    await page.waitForSelector('#crash-modal.show');
+    assert.match(await page.textContent('#crash-text'), /IllegalStateException: prueba/);
+    await page.click('#crash-modal .modal-btn.accept');
+    await page.waitForFunction(() => window.__native.calls.some((c) => c.plugin === 'Share' && c.method === 'share' && /IllegalStateException/.test(c.options.text)));
+    await page.click('#crash-modal .modal-btn.cancel');
+    assert.strictEqual(await page.isVisible('#crash-modal'), false);
+    assert.strictEqual(await page.evaluate(() => window.__native.lastCrash), null);
+  });
+
+  await test('sin cierres por error no muestra nada', async (open) => {
+    const { page } = await open({ native: true });
+    await page.waitForFunction(() => window.__native.calls.some((c) => c.plugin === 'Diagnostics'));
+    assert.strictEqual(await page.isVisible('#crash-modal'), false);
+  });
+
   await test('widget: en la versión web no aparece', async (open) => {
     const { page } = await open();
     await page.click('#gear-btn');

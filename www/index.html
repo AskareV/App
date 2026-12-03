@@ -125,6 +125,7 @@
     .modal-btn.confirm{background:var(--danger);color:#fff}
     .modal-btn.accept{background:var(--accent);color:#0f0f0f}
     .modal-sub.wrap{white-space:normal;overflow:visible}
+    .crash-text{font:11px/1.4 ui-monospace,monospace;color:var(--text2);background:var(--bg3);border-radius:8px;padding:10px;max-height:40dvh;overflow:auto;white-space:pre-wrap;word-break:break-word;margin-bottom:14px;user-select:text;-webkit-user-select:text}
 
     /* Copia de seguridad */
     .settings-title.spaced{margin-top:22px}
@@ -736,6 +737,19 @@
     <div class="modal-actions">
       <button class="modal-btn cancel" onclick="closeImportModal()">Cancelar</button>
       <button class="modal-btn accept" id="btn-import-confirm" onclick="confirmImport()">Importar</button>
+    </div>
+  </div>
+</div>
+
+<!-- La app se cerró por un error: se muestra lo guardado para poder mandarlo -->
+<div class="modal-overlay" id="crash-modal">
+  <div class="modal-box">
+    <div class="modal-title">La app se cerró por un error</div>
+    <div class="modal-sub wrap">Esto es lo que pasó. Mándalo a quien te ayuda con la app para que lo pueda arreglar; no incluye tus movimientos.</div>
+    <div class="crash-text" id="crash-text"></div>
+    <div class="modal-actions">
+      <button class="modal-btn cancel" onclick="closeCrash()">Cerrar</button>
+      <button class="modal-btn accept" onclick="shareCrash()">Compartir</button>
     </div>
   </div>
 </div>
@@ -2612,6 +2626,7 @@ const Native = (() => {
     Share: X.registerPlugin('Share'),
     PaymentCapture: X.registerPlugin('PaymentCapture'),
     BudgetWidget: X.registerPlugin('BudgetWidget'),
+    Diagnostics: X.registerPlugin('Diagnostics'),
   };
 })();
 
@@ -2621,6 +2636,7 @@ function isVisible(id){ return document.getElementById(id).style.display !== 'no
 // Botón "atrás" de Android: cierra lo que esté abierto, vuelve a la primera pestaña y,
 // si ya no queda nada, deja la app en segundo plano.
 function handleBack() {
+  if (isShown('crash-modal')) { closeCrash(); return true; }
   if (isShown('picker-sheet')) { closePicker(); return true; }
   if (isShown('csel-overlay')) { document.getElementById('csel-overlay').classList.remove('show'); activeCsel = null; return true; }
   if (isShown('capture-sheet')) { closeCapture(); return true; }
@@ -2703,7 +2719,7 @@ async function pinWidget(kind = 'budget') {
   setTimeout(refreshWidgetStatus, 4000);
 }
 // Se abrió la app tocando el widget: «+ Agregar» de Mis Gastos, sin nada abierto encima
-const OVERLAYS = ['picker-sheet', 'csel-overlay', 'capture-sheet', 'review-sheet', 'import-modal', 'del-modal',
+const OVERLAYS = ['crash-modal', 'picker-sheet', 'csel-overlay', 'capture-sheet', 'review-sheet', 'import-modal', 'del-modal',
   'repay-modal', 'loan-modal', 'loan-actions', 'fixed-sheet', 'settings-modal'];
 function openAddFromWidget() {
   for (let i = 0; i < OVERLAYS.length && OVERLAYS.some(isShown); i++) handleBack();
@@ -3465,7 +3481,32 @@ if (Native) {
     .then(() => { refreshCaptureStatus().then(maybeAskNotify); syncCaptured(); });
 }
 
+// ── CIERRE POR ERROR ─────────────────────────────────
+// Si la app se cerró sola, Android guardó qué pasó (CrashLog.java): se muestra al abrirla
+async function checkLastCrash() {
+  if (!Native) return;
+  let res;
+  try { res = await Native.Diagnostics.getLastCrash(); } catch (e) { return; }
+  if (!res || !res.text) return;
+  document.getElementById('crash-text').textContent = res.text;
+  document.getElementById('crash-modal').classList.add('show');
+}
+function closeCrash() {
+  document.getElementById('crash-modal').classList.remove('show');
+  if (Native) Native.Diagnostics.clearLastCrash().catch(() => {});
+}
+async function shareCrash() {
+  const text = document.getElementById('crash-text').textContent;
+  try {
+    await Native.Share.share({ title: 'Error de Mis Finanzas', text, dialogTitle: 'Compartir el error' });
+  } catch (e) {
+    try { await navigator.clipboard.writeText(text); toast('Copiado'); } catch (e2) { /* se puede copiar a mano */ }
+  }
+}
+
 // ── INIT ─────────────────────────────────────────────
+// Primero, por si lo de abajo vuelve a fallar
+checkLastCrash();
 document.getElementById('inp-date').value = todayISO();
 runFixed();
 loadPcts();

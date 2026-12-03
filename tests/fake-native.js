@@ -16,6 +16,8 @@ function fakeNativeBridge(capture) {
     // openAddOnStart: la app se abrió tocando el widget
     widget: { installed: capture.widgetInstalled || 0, installedRing: 0, canPin: capture.widgetCanPin !== false },
     openAddOnStart: !!capture.openAddOnStart,
+    // Lo que guardó Android del último cierre por error (null si no hubo)
+    lastCrash: capture.lastCrash || null,
   };
   const promise = { rtype: 'promise' };
   window.Capacitor = {
@@ -36,6 +38,7 @@ function fakeNativeBridge(capture) {
           ['update', 'getStatus', 'requestPin'].map((name) => ({ name, ...promise }))
         ),
       },
+      { name: 'Diagnostics', methods: ['getLastCrash', 'clearLastCrash'].map((name) => ({ name, ...promise })) },
     ],
     nativePromise(plugin, method, options) {
       window.__native.calls.push({ plugin, method, options });
@@ -58,6 +61,10 @@ function fakeNativeBridge(capture) {
           if (st.removeFails) return Promise.reject(new Error('fallo simulado'));
           st.captured = st.captured.filter((i) => !options.ids.includes(i.id));
         }
+      }
+      if (plugin === 'Diagnostics') {
+        if (method === 'getLastCrash') return Promise.resolve(window.__native.lastCrash ? { text: window.__native.lastCrash } : {});
+        if (method === 'clearLastCrash') { window.__native.lastCrash = null; return Promise.resolve({}); }
       }
       if (plugin === 'BudgetWidget') {
         const w = window.__native.widget;

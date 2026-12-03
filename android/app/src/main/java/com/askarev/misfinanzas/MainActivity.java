@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         // Los plugins propios se registran antes de que arranque el puente con la parte web
         registerPlugin(PaymentCapturePlugin.class);
         registerPlugin(BudgetWidgetPlugin.class);
+        registerPlugin(DiagnosticsPlugin.class);
         super.onCreate(savedInstanceState);
         if (bridge != null) bridge.addWebViewListener(new RendererGuard());
     }
@@ -47,6 +48,10 @@ public class MainActivity extends BridgeActivity {
                 rendererLosses.addLast(now);
                 if (rendererLosses.size() >= MAX_RENDERER_LOSSES) {
                     Log.e(TAG, "El WebView se cayó " + rendererLosses.size() + " veces seguidas; se cierra la app");
+                    CrashLog.save(
+                        MainActivity.this,
+                        "La pantalla de la app (WebView) se cayó " + rendererLosses.size() + " veces seguidas (último fallo=" + crashed + ")."
+                    );
                     rendererLosses.clear();
                     finishAndRemoveTask();
                     return true;
